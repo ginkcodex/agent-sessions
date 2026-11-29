@@ -21,7 +21,7 @@ between flat, edge-to-edge panes.
 ## Design
 
 - Two theme variables in `style.css`: `--bg-gutter`, darker than both pane
-  backgrounds in each theme, and `--pane-gap` (6px).
+  backgrounds in each theme, and `--pane-gap` (4px after PG-06; originally 6px).
 - `.workspace` gets `--pane-gap` padding and the gutter background. `.shell`
   loses its own background so the gutter shows between the panes.
 - `.pane` and the terminal panel get a 1px `--border-color` border, a
@@ -37,12 +37,12 @@ between flat, edge-to-edge panes.
 ## Decisions
 
 - Gap splitters take real space. The narrowest transcript now also needs the
-  gaps: `LIMITS.paneGaps` (24px, four gaps) is added to the window-width
+  gaps: `LIMITS.paneGaps` (16px, four gaps) is added to the window-width
   guard in `PreferencesStore.ensureTranscriptVisible`.
 - Equalizing the navigation and the transcript measures the panes' own
   widths instead of the workspace width, so the gaps belong to neither side.
 - Equalizing the terminal panel's height keeps using half the workspace
-  height. The gaps take 18px from the panes above, which is not worth a
+  height. The gaps take 12px from the panes above, which is not worth a
   separate rule.
 - No setting to turn the gaps off. The look is the default for every theme.
 

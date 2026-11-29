@@ -37,7 +37,7 @@ export const LIMITS = {
   sessionList: { min: 260, default: 380 },
   transcriptMin: 380,
   // The window edges and the two splitters between the panes: 4 × --pane-gap.
-  paneGaps: 24,
+  paneGaps: 16,
 };
 
 export class PreferencesStore {

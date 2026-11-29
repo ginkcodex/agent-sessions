@@ -20,7 +20,7 @@
   --bg-tertiary: #e2e7ef;
   /* Behind the main pane cards; LIMITS.paneGaps in preferences counts the gaps. */
   --bg-gutter: #dde2e9;
-  --pane-gap: 6px;
+  --pane-gap: 4px;
   /* Darker than the gutter, so the cards keep an outline against it. */
   --pane-border: #c9d0da;
   --border-color: rgba(15, 23, 42, 0.1);
