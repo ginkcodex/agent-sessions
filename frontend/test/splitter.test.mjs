@@ -88,8 +88,10 @@ test('navigation shrinks so the transcript keeps its minimum beside the pane gap
   globalThis.window = { innerWidth: 1200 };
   try {
     store.setSessionListWidth(900);
-    // 1200 - 380 transcript - 24 gaps leaves 796 for both navigation columns.
-    assert.equal(store.widths.sidebar + store.widths.sessionList, 796);
+    const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+    const gap = Number(css.match(/--pane-gap:\s*(\d+)px;/)[1]);
+    // Reserve the transcript's 380px minimum plus two outer and two inner gaps.
+    assert.equal(store.widths.sidebar + store.widths.sessionList, 1200 - 380 - 4 * gap);
   } finally {
     delete globalThis.window;
   }
