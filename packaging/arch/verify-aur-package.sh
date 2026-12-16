@@ -80,7 +80,10 @@ done
 desktop=/usr/share/applications/io.github.ginkcode.AgentSessions.desktop
 test -f "$desktop" || fail "desktop entry missing"
 desktop-file-validate "$desktop" || fail "desktop entry does not validate"
-test -f /usr/share/pixmaps/agent-sessions.png || fail "icon missing"
+for size in 16 32 48 64 128 256 512; do
+    test -f "/usr/share/icons/hicolor/${size}x${size}/apps/io.github.ginkcode.AgentSessions.png" ||
+        fail "${size}x${size} hicolor icon missing"
+done
 test -f /usr/share/licenses/agent-sessions-bin/LICENSE || fail "license missing"
 servers=(/usr/lib/agent-sessions/remote/*.gz)
 [ "${#servers[@]}" -eq 4 ] || fail "expected 4 remote servers, found ${#servers[@]}"
@@ -91,7 +94,14 @@ got=$(/tmp/agent-sessions-cli version)
 [ "$got" = "$pkgver" ] || fail "the linux-amd64 server reports version '$got', expected '$pkgver'"
 
 pacman -Rns --noconfirm agent-sessions-bin >/tmp/pacman.log 2>&1 || { cat /tmp/pacman.log; fail "pacman -Rns failed"; }
-for path in /usr/bin/agent-sessions "$desktop" /usr/lib/agent-sessions /usr/share/licenses/agent-sessions-bin; do
+for path in /usr/bin/agent-sessions "$desktop" /usr/lib/agent-sessions /usr/share/licenses/agent-sessions-bin \
+    /usr/share/icons/hicolor/16x16/apps/io.github.ginkcode.AgentSessions.png \
+    /usr/share/icons/hicolor/32x32/apps/io.github.ginkcode.AgentSessions.png \
+    /usr/share/icons/hicolor/48x48/apps/io.github.ginkcode.AgentSessions.png \
+    /usr/share/icons/hicolor/64x64/apps/io.github.ginkcode.AgentSessions.png \
+    /usr/share/icons/hicolor/128x128/apps/io.github.ginkcode.AgentSessions.png \
+    /usr/share/icons/hicolor/256x256/apps/io.github.ginkcode.AgentSessions.png \
+    /usr/share/icons/hicolor/512x512/apps/io.github.ginkcode.AgentSessions.png; do
     test ! -e "$path" || fail "$path left behind after removal"
 done
 

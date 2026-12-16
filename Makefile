@@ -24,7 +24,7 @@ APPICON := frontend/assets/Icon-universal.png
 MACOS_APPICON := frontend/assets/Icon-macOS.png
 
 .PHONY: test test-ssh lint fmt cli fuzz-smoke golden build clean dev app gui-build check-gui-deps check-gui-linkage \
-	package-linux package-macos package-windows windows-app aur-package test-repo-meta verify-repo \
+	linux-icons package-linux package-macos package-windows windows-app aur-package test-repo-meta verify-repo \
 	remote-servers conpty windows-setup version tags set-version tag untag release sync help check-app-icons
 
 # Headless servers the desktop app deploys over SSH. CGO stays off: these
@@ -184,11 +184,20 @@ check-app-icons:
 		esac; \
 	done
 
+# Pre-scaled hicolor PNG icons for the Linux packages, under the reverse-DNS
+# app id (no hyphens: KDE's KIconLoader splits hyphenated names on '-' in the
+# active theme before falling back to hicolor).
+LINUX_APP_ID := io.github.ginkcode.AgentSessions
+LINUX_ICONS_DIR ?= build/linux-icons
+linux-icons: check-app-icons
+	rm -rf "$(LINUX_ICONS_DIR)"
+	CGO_ENABLED=0 $(GO) run ./packaging/linux/genicons -in "$(APPICON)" -out "$(LINUX_ICONS_DIR)" -name "$(LINUX_APP_ID)"
+
 # Linux .deb and .rpm packages in dist/, wrapping the gui-build binary.
 # Runtime dependencies are declared in packaging/nfpm.yaml. The package ships
 # the headless server for every remote platform, since a Linux desktop can
 # connect to a macOS host.
-package-linux: check-app-icons gui-build
+package-linux: linux-icons gui-build
 	$(MAKE) remote-servers
 	mkdir -p dist
 	VERSION=$(VERSION) ARCH=$(ARCH) $(NFPM) pkg --config packaging/nfpm.yaml --packager deb --target dist/
@@ -493,4 +502,4 @@ help:
 	@printf '  %-22s %s\n' 'sync' 'After a merge into main: switch to develop and fast-forward it to main'
 
 clean:
-	rm -rf bin build/aur build/bin build/darwin build/dmg build/remote build/windows dist frontend/dist "$(WINDOWS_SYSO)"
+	rm -rf bin build/aur build/bin build/darwin build/dmg build/linux-icons build/remote build/windows dist frontend/dist "$(WINDOWS_SYSO)"

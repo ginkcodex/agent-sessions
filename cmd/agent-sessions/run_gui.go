@@ -81,6 +81,7 @@ func run() {
 		}
 		// GTK is initialized by now and the window exists.
 		disableFontHinting()
+		configureLinuxAppIdentity()
 		hookMouseNavigation()
 		hookKeyboardLog(s.windows.KeyLog())
 		s.start()
