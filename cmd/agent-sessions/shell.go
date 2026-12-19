@@ -333,6 +333,7 @@ func (s *shell) openWindow() error {
 	// buttons per webview; macOS tests an opaque backing for this solid page.
 	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
 		configureWindowOpacity(window)
+		configureLinuxWindowIdentity(window)
 		hookWindowMouseNavigation(window)
 	})
 

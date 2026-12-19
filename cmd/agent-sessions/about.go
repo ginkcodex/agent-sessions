@@ -137,6 +137,9 @@ func (s *shell) showAbout() {
 			WebviewGpuPolicy: application.WebviewGpuPolicyOnDemand,
 		},
 	})
+	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
+		configureLinuxWindowIdentity(window)
+	})
 	// The listener runs on its own goroutine once the window has closed.
 	window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		s.aboutMu.Lock()

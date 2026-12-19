@@ -47,8 +47,19 @@
   let name = $derived(kind === 'directory' ? directoryName(node.label) : node.label);
   let path = $derived(kind === 'directory' && name !== node.label ? node.label : '');
 
-  function handleRowClick() {
+  function handleRowClick(e?: MouseEvent) {
+    // The second click of a double-click: the first already selected the row.
+    if (e && e.detail > 1) return;
     onSelect(node);
+  }
+
+  // A double-click on a directory row opens Go to File there, as the menu's
+  // item does. The first click of it has already selected the row. The row's
+  // own buttons (disclosure, ⋯, star) keep their single-click meaning.
+  function handleRowDoubleClick(e: MouseEvent) {
+    if (!hasMenu || node.cwdMissing) return;
+    if ((e.target as Element | null)?.closest('button')) return;
+    void files.show(node.cwd!);
   }
 
   // Directory rows have an actions menu, opened by right-click or the ⋯
@@ -117,6 +128,7 @@
     class:missing={node.cwdMissing}
     style="padding-left: {level * 12 + 6}px"
     onclick={handleRowClick}
+    ondblclick={handleRowDoubleClick}
     oncontextmenu={openMenu}
     role="button"
     tabindex="0"

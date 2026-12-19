@@ -70,6 +70,12 @@ depends_of() {
 }
 
 # Regular files and modes both packages must ship: nfpm.yaml's contents.
+icon_name=io.github.ginkcode.AgentSessions
+icon_sizes=(16 32 48 64 128 256 512)
+icon_files=()
+for size in "${icon_sizes[@]}"; do
+    icon_files+=("/usr/share/icons/hicolor/${size}x${size}/apps/${icon_name}.png")
+done
 remote_files=()
 for pair in $(sed -n 's/^REMOTE_PLATFORMS ?= *//p' "$root/Makefile"); do
     remote_files+=("/usr/lib/agent-sessions/remote/agent-sessions-cli-${pair%/*}-${pair#*/}.gz")
@@ -77,8 +83,8 @@ done
 expected_files=$(
     {
         echo '-rwxr-xr-x /usr/bin/agent-sessions'
-        echo '-rw-r--r-- /usr/share/applications/io.github.ginkcode.AgentSessions.desktop'
-        echo '-rw-r--r-- /usr/share/pixmaps/agent-sessions.png'
+        echo "-rw-r--r-- /usr/share/applications/${icon_name}.desktop"
+        printf -- '-rw-r--r-- %s\n' "${icon_files[@]}"
         printf -- '-rw-r--r-- %s\n' "${remote_files[@]}"
     } | LC_ALL=C sort -k2
 )
@@ -131,10 +137,19 @@ header=$(head -c 20 "$exe" | od -An -v -tx1 | tr -d ' \n')
 if [ -n "$binary" ]; then
     cmp -s "$exe" "$binary" || fail "/usr/bin/agent-sessions differs from $binary"
 fi
-cmp -s "$tmp/deb/usr/share/applications/io.github.ginkcode.AgentSessions.desktop" "$root/packaging/linux/io.github.ginkcode.AgentSessions.desktop" ||
-    fail "desktop entry differs from packaging/linux/io.github.ginkcode.AgentSessions.desktop"
-cmp -s "$tmp/deb/usr/share/pixmaps/agent-sessions.png" "$root/frontend/assets/Icon-universal.png" ||
-    fail "icon differs from frontend/assets/Icon-universal.png"
+cmp -s "$tmp/deb/usr/share/applications/${icon_name}.desktop" "$root/packaging/linux/${icon_name}.desktop" ||
+    fail "desktop entry differs from packaging/linux/${icon_name}.desktop"
+for size in "${icon_sizes[@]}"; do
+    pkg_icon="$tmp/deb/usr/share/icons/hicolor/${size}x${size}/apps/${icon_name}.png"
+    png_hdr=$(head -c 24 "$pkg_icon" | od -An -v -tx1 | tr -d ' \n')
+    want_dim=$(printf '%08x%08x' "$size" "$size")
+    [ "${png_hdr:0:16}" = 89504e470d0a1a0a ] && [ "${png_hdr:32:16}" = "$want_dim" ] ||
+        fail "$pkg_icon is not a ${size}x${size} PNG (header $png_hdr)"
+    src_icon="$root/build/linux-icons/${size}x${size}/${icon_name}.png"
+    if [ -f "$src_icon" ]; then
+        cmp -s "$pkg_icon" "$src_icon" || fail "$pkg_icon differs from $src_icon"
+    fi
+done
 remote_args=()
 [ -z "$remote_sums" ] || remote_args=(--reference "$remote_sums")
 bash "$root/packaging/verify-remote-servers.sh" ${remote_args[@]+"${remote_args[@]}"} "$tmp/deb/usr/lib/agent-sessions/remote"

@@ -39,12 +39,22 @@ for lib in 'libgtk-4\.so' 'libwebkitgtk-6\.0\.so'; do
     grep -Eq "$lib[^ ]* => /" <<<"$libs" || fail "/usr/bin/agent-sessions does not resolve ${lib//\\/}"
 done
 test -f /usr/share/applications/io.github.ginkcode.AgentSessions.desktop || fail "desktop entry missing"
-test -f /usr/share/pixmaps/agent-sessions.png || fail "icon missing"
+for size in 16 32 48 64 128 256 512; do
+    test -f "/usr/share/icons/hicolor/${size}x${size}/apps/io.github.ginkcode.AgentSessions.png" ||
+        fail "${size}x${size} hicolor icon missing"
+done
 servers=(/usr/lib/agent-sessions/remote/*.gz)
 [ -f "${servers[0]}" ] || fail "no remote servers in /usr/lib/agent-sessions/remote"
 for f in "${servers[@]}"; do gzip -t "$f" || fail "corrupt $f"; done
 apt-get purge -y -qq agent-sessions >/tmp/apt.log 2>&1 || { cat /tmp/apt.log; fail "apt-get purge failed"; }
-for path in /usr/bin/agent-sessions /usr/share/applications/io.github.ginkcode.AgentSessions.desktop /usr/lib/agent-sessions; do
+for path in /usr/bin/agent-sessions /usr/share/applications/io.github.ginkcode.AgentSessions.desktop /usr/lib/agent-sessions \
+    /usr/share/icons/hicolor/16x16/apps/io.github.ginkcode.AgentSessions.png \
+    /usr/share/icons/hicolor/32x32/apps/io.github.ginkcode.AgentSessions.png \
+    /usr/share/icons/hicolor/48x48/apps/io.github.ginkcode.AgentSessions.png \
+    /usr/share/icons/hicolor/64x64/apps/io.github.ginkcode.AgentSessions.png \
+    /usr/share/icons/hicolor/128x128/apps/io.github.ginkcode.AgentSessions.png \
+    /usr/share/icons/hicolor/256x256/apps/io.github.ginkcode.AgentSessions.png \
+    /usr/share/icons/hicolor/512x512/apps/io.github.ginkcode.AgentSessions.png; do
     test ! -e "$path" || fail "$path left behind after purge"
 done
 printf 'verify-deb-install: installed, %d shared libraries resolved, %d servers, purged cleanly\n' \
