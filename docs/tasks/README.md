@@ -119,3 +119,4 @@ Tasks are at most 4 h each. Status: ✅ Done · 🟡 Partial · ⛔ Blocked ·
 | File link line highlight | [file-link-line-highlight](../plan/file-link-line-highlight.md) | [file-link-line-highlight/](file-link-line-highlight/README.md) | 1/1 ✅ |
 | Antigravity CLI | [antigravity-cli](../plan/antigravity-cli.md) | [antigravity-cli/](antigravity-cli/README.md) | 24/25 ✅ · 1 🟡 |
 | Pane gaps | [pane-gaps](../plan/pane-gaps.md) | [pane-gaps/](pane-gaps/README.md) | 5/6 ✅ · 1 ⬜ |
+| Workspace double-click | [workspace-double-click](../plan/workspace-double-click.md) | [workspace-double-click/](workspace-double-click/README.md) | 1/1 ✅ |
