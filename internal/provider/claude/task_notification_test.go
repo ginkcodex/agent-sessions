@@ -125,6 +125,69 @@ func TestTaskNotificationOrphanedTasks(t *testing.T) {
 	}
 }
 
+// Written by the Monitor tool for each batch of watched lines: no status, and
+// an event field the other notifications do not have.
+const monitorNotification = `<task-notification>
+<task-id>mon-1</task-id>
+<summary>Monitor event: "Install progress"</summary>
+<event>[2026-12-20 18:45:30] Installing update...
+[2026-12-20 18:45:36] Update complete &amp; launching...</event>
+</task-notification>`
+
+func TestTaskNotificationMonitorEvent(t *testing.T) {
+	t.Parallel()
+	parts, ok := taskNotificationParts(monitorNotification)
+	if !ok || len(parts) != 2 || parts[0].Kind != model.PartText || parts[1].Kind != model.PartNotice {
+		t.Fatalf("monitor notification: %+v, %v", parts, ok)
+	}
+	wantChat := "**Summary**\n\nMonitor event: \"Install progress\"\n\n**Event**\n\n```\n[2026-12-20 18:45:30] Installing update...\n[2026-12-20 18:45:36] Update complete & launching...\n```"
+	if parts[0].Text != wantChat {
+		t.Fatalf("chat text = %q; want %q", parts[0].Text, wantChat)
+	}
+	if parts[1].Text != "**Task ID**\n\nmon-1" {
+		t.Fatalf("notice = %q", parts[1].Text)
+	}
+}
+
+// Any envelope with a task-id comes from Claude Code running a task, so it is
+// an assistant notification whatever its fields.
+func TestTaskNotificationAnyFieldsWithTaskID(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, body, chat, notice string }{
+		{"task id only", "<task-id>123</task-id>", "", "**Task ID**\n\n123"},
+		{"unknown field", "<task-id>1</task-id><exit-code>2</exit-code><summary>s</summary>", "**Summary**\n\ns\n\n**Exit code**\n\n```\n2\n```", "**Task ID**\n\n1"},
+		{"backticks in field", "<task-id>1</task-id><log>a ``` b</log>", "**Log**\n\n````\na ``` b\n````", "**Task ID**\n\n1"},
+		{"repeated status", "<task-id>1</task-id><status>stopped</status><status>failed</status>", "", "**Status**\n\nstopped\nfailed\n\n**Task ID**\n\n1"},
+		{"unknown usage", "<task-id>1</task-id><usage><tool_uses>2</tool_uses><new_counter>3</new_counter></usage>", "", "**Task ID**\n\n1\n\n**Usage**\n\nTool uses: 2 · new_counter: 3"},
+		{"text usage", "<task-id>1</task-id><usage>12 tokens</usage>", "", "**Task ID**\n\n1\n\n**Usage**\n\n12 tokens"},
+		{"stray close tag", "<task-id>a</task-id> b</task-id><status>stopped</status>", "**Task notification**\n\n```\n<task-notification><task-id>a</task-id> b</task-id><status>stopped</status></task-notification>\n```", ""},
+		{"ambiguous field", "<task-id>a</task-id><summary>x</task-id></summary>", "**Task notification**\n\n```\n<task-notification><task-id>a</task-id><summary>x</task-id></summary></task-notification>\n```", ""},
+		{"marker only", "<task-id>__orphan_summary__:shell</task-id>", "**Task notification**\n\n```\n<task-notification><task-id>__orphan_summary__:shell</task-id></task-notification>\n```", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parts, ok := taskNotificationParts("<task-notification>" + tc.body + "</task-notification>")
+			if !ok {
+				t.Fatal("not recognized")
+			}
+			var chat, notice string
+			for _, p := range parts {
+				if p.Kind == model.PartText {
+					chat = p.Text
+				} else {
+					notice = p.Text
+				}
+			}
+			if chat != tc.chat || notice != tc.notice {
+				t.Fatalf("chat = %q, notice = %q; want %q, %q", chat, notice, tc.chat, tc.notice)
+			}
+		})
+	}
+	got, ok := taskNotificationParts(monitorNotification + "\n" + completedNotification)
+	if !ok || len(got) != 4 || !strings.HasPrefix(got[2].Text, "---\n\n**Summary**") {
+		t.Fatalf("monitor then completed: %+v, %v", got, ok)
+	}
+}
+
 func TestTaskNotificationFallback(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{
@@ -132,16 +195,15 @@ func TestTaskNotificationFallback(t *testing.T) {
 		"```xml\n" + completedNotification + "\n```",
 		completedNotification + "\nMy question",
 		strings.TrimSuffix(completedNotification, "</task-notification>"),
-		"<task-notification><task-id>123</task-id></task-notification>",
 		"<task-notification><summary>done</summary><unknown>keep me</unknown></task-notification>",
 		"<task-notification><summary>one</summary><summary>two</summary></task-notification>",
-		"<task-notification><task-id>1</task-id><status>stopped</status><status>failed</status></task-notification>",
-		"<task-notification><task-id>a</task-id> b</task-id><task-id>c</task-id><status>stopped</status></task-notification>",
-		"<task-notification><task-id>a</task-id><status>stopped</status><summary>x</task-id></summary></task-notification>",
 		"<task-notification><summary>done</summary><usage><tool_uses>1</tool_uses><tool_uses>2</tool_uses></usage></task-notification>",
 		"<task-notification><result>code </result> example</result></task-notification>",
 		"<task-notification><result>missing end</task-notification>",
 		"<task-notification><summary>done</summary><usage><new>1</new></usage></task-notification>",
+		"<task-notification><summary>a</summary></task-id><unknown>b</unknown></task-notification>",
+		"<task-notification><task-id>1</task-id></task-notification> and my question",
+		"<task-notification><task-id>1</task-id></task-notification><task-notification><unknown>x</unknown></task-notification>",
 	} {
 		if got, ok := taskNotificationParts(text); ok || got != nil {
 			t.Errorf("unexpected normalization of %q: %+v", text, got)
@@ -175,6 +237,7 @@ func TestLoadTaskNotification(t *testing.T) {
 	}{
 		{"string", completedNotification, false, model.RoleAssistant},
 		{"orphaned tasks", orphanNotification, false, model.RoleAssistant},
+		{"monitor event", monitorNotification, false, model.RoleAssistant},
 		{"meta", completedNotification, true, model.RoleAssistant},
 		{"blocks", []map[string]any{{"type": "text", "text": completedNotification}, {"type": "text", "text": ""}}, false, model.RoleAssistant},
 		{"mixed prose", []map[string]any{{"type": "text", "text": completedNotification}, {"type": "text", "text": "My question"}}, false, model.RoleUser},

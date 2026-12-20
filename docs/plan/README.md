@@ -113,6 +113,7 @@ Read them in order: later milestones build on the contracts defined in M0.
 | [file-link-line-highlight.md](file-link-line-highlight.md) | [file-link-line-highlight](../tasks/file-link-line-highlight/README.md) | A file link with a line (`file:23`, `file#L23-L30`) marks those lines in the file viewer, as a gutter click does, instead of only scrolling to them |
 | [antigravity-cli.md](antigravity-cli.md) | [antigravity-cli](../tasks/antigravity-cli/README.md) | Antigravity CLI (`agy`) support: SQLite + JSONL transcript provider, live watcher, internal terminal launch/resume, and built-in `agy acp` chat |
 | [workspace-double-click.md](workspace-double-click.md) | [workspace-double-click](../tasks/workspace-double-click/README.md) | Double-click a directory in the workspace list to open Go to File there, without going through the ⋯ menu |
+| [task-notification-any-field.md](task-notification-any-field.md) | [task-notification-any-field](../tasks/task-notification-any-field/README.md) | Show every Claude Code task notification that has a task ID as a notification, whatever its fields, such as the Monitor tool's events |
 
 ## Supporting documents
 

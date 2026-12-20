@@ -146,3 +146,4 @@ M0-01 → M0-02 → M0-03 → M0-07 → M0-08 → M0-09 → M0-10 → M1-13 → 
 | Antigravity CLI | [antigravity-cli](docs/plan/antigravity-cli.md) | [antigravity-cli/](docs/tasks/antigravity-cli/README.md) | 24/25 ✅ · 1 🟡 |
 | Pane gaps | [pane-gaps](docs/plan/pane-gaps.md) | [pane-gaps/](docs/tasks/pane-gaps/README.md) | 5/6 ✅ · 1 ⬜ |
 | Workspace double-click | [workspace-double-click](docs/plan/workspace-double-click.md) | [workspace-double-click/](docs/tasks/workspace-double-click/README.md) | 1/1 ✅ |
+| Task notifications with any fields | [task-notification-any-field](docs/plan/task-notification-any-field.md) | [task-notification-any-field/](docs/tasks/task-notification-any-field/README.md) | 1/1 ✅ |
