@@ -120,3 +120,4 @@ Tasks are at most 4 h each. Status: ✅ Done · 🟡 Partial · ⛔ Blocked ·
 | Antigravity CLI | [antigravity-cli](../plan/antigravity-cli.md) | [antigravity-cli/](antigravity-cli/README.md) | 24/25 ✅ · 1 🟡 |
 | Pane gaps | [pane-gaps](../plan/pane-gaps.md) | [pane-gaps/](pane-gaps/README.md) | 5/6 ✅ · 1 ⬜ |
 | Workspace double-click | [workspace-double-click](../plan/workspace-double-click.md) | [workspace-double-click/](workspace-double-click/README.md) | 1/1 ✅ |
+| Task notifications with any fields | [task-notification-any-field](../plan/task-notification-any-field.md) | [task-notification-any-field/](task-notification-any-field/README.md) | 1/1 ✅ |
