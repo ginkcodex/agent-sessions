@@ -77,3 +77,23 @@ func benchCatalog(n int) (*scan.Catalog, []model.SessionMeta) {
 	catalog.Reset(all)
 	return catalog, all
 }
+
+// BenchmarkListGroupSessions measures the session list of one selected group.
+func BenchmarkListGroupSessions(b *testing.B) {
+	catalog, all := benchCatalog(10000)
+	svc := NewService(catalog, nil)
+	for _, bc := range []struct{ name, key string }{
+		{"directory", "dir:" + all[0].CWD},
+		{"agent", "agent:" + string(model.AgentClaude)},
+		{"session", "session:" + all[0].Ref.Key()},
+	} {
+		b.Run(bc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if rows, err := svc.ListSessions(bc.key, FilterOpts{}, SortOpts{Desc: true}); err != nil || len(rows) == 0 {
+					b.Fatalf("rows = %d, err = %v", len(rows), err)
+				}
+			}
+		})
+	}
+}

@@ -637,13 +637,24 @@ func matchesPath(m model.SessionMeta, path string) bool {
 		strings.Contains(strings.ToLower(m.RepoRoot), path)
 }
 
+// groupSessionRefs returns the sessions of the group with the given key. The
+// key's prefix names the one tree that holds it.
 func groupSessionRefs(groupKey string, sessions []model.SessionMeta) ([]model.SessionRef, bool) {
-	for _, mode := range []GroupMode{GroupModeDirAgent, GroupModeAgentDir, GroupModeFlat} {
-		nodes := buildGroupNodes(sessions, mode)
-		for _, node := range flattenGroupNodes(nodes) {
-			if node.Key == groupKey && len(node.Sessions) > 0 {
-				return node.Sessions, true
-			}
+	var mode GroupMode
+	switch prefix, _, _ := strings.Cut(groupKey, ":"); prefix {
+	case "dir", "dir-agent":
+		mode = GroupModeDirAgent
+	case "agent", "agent-dir":
+		mode = GroupModeAgentDir
+	case "session":
+		// A session's subtree is the same in every mode; Flat is the cheapest.
+		mode = GroupModeFlat
+	default:
+		return nil, false
+	}
+	for _, node := range flattenGroupNodes(buildGroupNodes(sessions, mode)) {
+		if node.Key == groupKey && len(node.Sessions) > 0 {
+			return node.Sessions, true
 		}
 	}
 	return nil, false

@@ -1,7 +1,7 @@
 # Performance hotspots — tasks
 
 - **Plan:** [performance-hotspots.md](../../plan/performance-hotspots.md)
-- **Progress:** 3/14 done
+- **Progress:** 4/14 done
 
 Planned 2026-12-28 from an audit of v1.8.1. PH-01 to PH-03 change no
 behavior and come first. PH-06, PH-12 and PH-13 measure before anything is
@@ -14,7 +14,7 @@ PH-14, which needs a person.
 | [PH-02](PH-02.md) | ✅ Done | Catalog: reuse the sorted list, check folders without a copy | 10 min | — |
 | [PH-03](PH-03.md) | ✅ Done | Problems panel: group findings once | 10 min | — |
 | [PH-04](PH-04.md) | ⬜ Not started | Catalog events: skip reloads that change nothing | 20 min | PH-02 |
-| [PH-05](PH-05.md) | ⬜ Not started | Selected group: build one tree, not three | 10 min | PH-02 |
+| [PH-05](PH-05.md) | ✅ Done | Selected group: build one tree, not three | 10 min | PH-02 |
 | [PH-06](PH-06.md) | ⬜ Not started | Spike: first page without a full parse | 20 min | — |
 | [PH-07](PH-07.md) | ⬜ Not started | Search index: rebuild only the changed end | 30 min | — |
 | [PH-08](PH-08.md) | ⬜ Not started | Index worker: cheaper idle polling | 15 min | — |
