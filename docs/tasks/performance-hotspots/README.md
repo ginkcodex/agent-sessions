@@ -1,7 +1,7 @@
 # Performance hotspots — tasks
 
 - **Plan:** [performance-hotspots.md](../../plan/performance-hotspots.md)
-- **Progress:** 5/14 done
+- **Progress:** 6/15 done
 
 Planned 2026-12-28 from an audit of v1.8.1. PH-01 to PH-03 change no
 behavior and come first. PH-06, PH-12 and PH-13 measure before anything is
@@ -17,10 +17,11 @@ PH-14, which needs a person.
 | [PH-05](PH-05.md) | ✅ Done | Selected group: build one tree, not three | 10 min | PH-02 |
 | [PH-06](PH-06.md) | ⬜ Not started | Spike: first page without a full parse | 20 min | — |
 | [PH-07](PH-07.md) | ⬜ Not started | Search index: rebuild only the changed end | 30 min | — |
-| [PH-08](PH-08.md) | ⬜ Not started | Index worker: cheaper idle polling | 15 min | — |
+| [PH-08](PH-08.md) | ✅ Done | Index worker: cheaper idle polling | 15 min | — |
 | [PH-09](PH-09.md) | ⬜ Not started | Go to File: one refresh at a time | 20 min | — |
 | [PH-10](PH-10.md) | ⬜ Not started | Open files: stream hashes, active tab first | 15 min | — |
 | [PH-11](PH-11.md) | ⬜ Not started | Search: unused Git status, dense matches | 15 min | PH-01 |
 | [PH-12](PH-12.md) | ⬜ Not started | Profile long transcripts, choose an approach | 30 min | — |
 | [PH-13](PH-13.md) | ⬜ Not started | Profile live replies, fix if needed | 20 min | — |
 | [PH-14](PH-14.md) | ⬜ Not started | Desktop check of PH-01 to PH-05 | 1 h (a person) | PH-01 to PH-05 |
+| [PH-15](PH-15.md) | ⬜ Not started | Index backlog: queue read and count per job | 1 h | PH-08 |

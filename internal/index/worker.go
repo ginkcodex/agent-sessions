@@ -111,8 +111,13 @@ func (w *Indexer) run(ctx context.Context) {
 	defer ticker.Stop()
 	firstSeen := make(map[string]time.Time)
 	retryAt := make(map[string]time.Time)
+	watch := w.db.watchChanges(ctx)
+	defer watch.close()
+	var queue ftsQueue
 	var lastEmit time.Time
 	var lastProgress FTSProgress
+	var progressVersion int64 // of the database lastProgress was counted from
+	var progressCurrent bool
 	emitProgress := func(running, force bool) {
 		if w.emit == nil {
 			return
@@ -121,10 +126,17 @@ func (w *Indexer) run(ctx context.Context) {
 		if !force && now.Sub(lastEmit) < ftsProgressEvery {
 			return
 		}
+		// An unchanged database gives the same counts, and counting them
+		// reads every session.
+		version, watched := watch.version(ctx)
+		if !force && progressCurrent && watched && version == progressVersion && running == lastProgress.Running {
+			return
+		}
 		p, err := w.db.ftsProgress(ctx, running)
 		if err != nil {
 			return
 		}
+		progressVersion, progressCurrent = version, watched
 		if !force && p == lastProgress {
 			return
 		}
@@ -134,25 +146,27 @@ func (w *Indexer) run(ctx context.Context) {
 	emitProgress(false, true)
 	_ = w.db.maintainFTS(ctx)
 	for ctx.Err() == nil {
-		jobs, err := w.db.pendingFTSJobs(ctx)
+		reread, err := queue.refresh(ctx, w.db, watch)
 		if err == nil {
 			now := time.Now()
-			present := make(map[string]struct{}, len(jobs))
-			for _, job := range jobs {
-				present[job.ref] = struct{}{}
-				if _, ok := firstSeen[job.ref]; !ok {
-					firstSeen[job.ref] = now
+			if reread {
+				present := make(map[string]struct{}, len(queue.jobs))
+				for _, job := range queue.jobs {
+					present[job.ref] = struct{}{}
+					if _, ok := firstSeen[job.ref]; !ok {
+						firstSeen[job.ref] = now
+					}
 				}
-			}
-			for ref := range firstSeen {
-				if _, ok := present[ref]; !ok {
-					delete(firstSeen, ref)
-					delete(retryAt, ref)
+				for ref := range firstSeen {
+					if _, ok := present[ref]; !ok {
+						delete(firstSeen, ref)
+						delete(retryAt, ref)
+					}
 				}
 			}
 			// Newest eligible job wins, but pending debounce and backoff
 			// never block another session's eligible job.
-			for _, job := range jobs {
+			for _, job := range queue.jobs {
 				if until := retryAt[job.ref]; now.Before(until) {
 					continue
 				}
@@ -170,6 +184,9 @@ func (w *Indexer) run(ctx context.Context) {
 					delete(firstSeen, job.ref)
 					delete(retryAt, job.ref)
 				}
+				// Processing a job always calls for a new read, also when
+				// nothing was committed.
+				queue.current = false
 				emitProgress(false, false)
 				break
 			}

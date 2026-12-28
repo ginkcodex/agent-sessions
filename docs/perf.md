@@ -4001,3 +4001,15 @@ Same machine, 10,000 synthetic sessions
 
 The first row's "after" includes applying the one-session update. Not measured
 in the desktop app.
+
+## PH-08 — Idle index worker (2026-12-28)
+
+Same machine, `BenchmarkIdleWorkerTick`. The worker polls every 150 ms.
+
+| Sessions | Queue read and progress count | Version checks only |
+|---|---|---|
+| 1,000 | 0.12 ms | 11 µs |
+| 10,000 | 1.9 ms | 12 µs |
+
+Before, the queue was read on every poll and progress counted on every other
+one.
