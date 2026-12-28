@@ -78,7 +78,8 @@
     const poll = () => {
       if (!files.open || document.visibilityState !== 'visible') return;
       void files.syncOpenFiles();
-      if (relist && Date.now() - listed >= 10_000) {
+      // A request that is showing as running may predate the change: ask after it.
+      if (relist && !files.loadingList && !files.refreshing && Date.now() - listed >= 10_000) {
         relist = false;
         listed = Date.now();
         void files.refreshListing();

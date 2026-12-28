@@ -133,6 +133,89 @@ func TestSearchSkipsFiles(t *testing.T) {
 	}
 }
 
+// Only files with matches are hashed; each must carry the revision of the
+// exact bytes searched, or a replace would refuse it.
+func TestSearchRevisions(t *testing.T) {
+	root := t.TempDir()
+	bodies := map[string]string{
+		"a.txt":    "needle\n",
+		"crlf.txt": "x\r\nneedle\r\n",
+		"bom.txt":  "\ufeffneedle",
+		"none.txt": "nothing\n",
+	}
+	for name, body := range bodies {
+		write(t, root, name, body)
+	}
+	got, err := Search(context.Background(), root, SearchQuery{Pattern: "needle"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"a.txt", "bom.txt", "crlf.txt"}; !slices.Equal(searchPaths(got), want) || got.Searched != len(bodies) {
+		t.Fatalf("files %v, searched %d; want %v, %d", searchPaths(got), got.Searched, want, len(bodies))
+	}
+	for _, f := range got.Files {
+		if want := revisionOf([]byte(bodies[f.Path])); f.Revision != want {
+			t.Errorf("%s: revision %q, want %q", f.Path, f.Revision, want)
+		}
+	}
+}
+
+// The whole-file check may only pass over files that have no matching line.
+func TestMayMatchNeverMissesALine(t *testing.T) {
+	texts := []string{"", "a", "a\n", "\n\na", "b\r\na\r\n", "b a\r\nc", "a\rb\n", "\u00e9a\n\u212a\n", "xax\nb", "\r\n\r\n"}
+	patterns := []string{"a", "^a", "a$", "^a$", `\Aa`, `a\z`, `\ba\b`, "a*", "k", "[^b]", `\s$`, `.\r`, "(?s).$", "b|a$", "\u00e9"}
+	for _, pattern := range patterns {
+		for _, whole := range []bool{false, true} {
+			m, err := newMatcher(SearchQuery{Pattern: pattern, Regex: true, WholeWord: whole})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, text := range texts {
+				found := false
+				for line := range strings.SplitSeq(text, "\n") {
+					for _, at := range m.line.FindAllStringIndex(strings.TrimSuffix(line, "\r"), -1) {
+						found = found || at[0] < at[1]
+					}
+				}
+				if found && !m.mayMatch([]byte(text)) {
+					t.Errorf("pattern %q (whole word %v) passes over %q", pattern, whole, text)
+				}
+			}
+		}
+	}
+}
+
+func TestSearchStaysInRoot(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	write(t, root, "in/a.txt", "needle\n")
+	write(t, outside, "secret.txt", "needle\n")
+	for link, target := range map[string]string{
+		"file.txt": filepath.Join(outside, "secret.txt"),
+		"folder":   outside,
+	} {
+		if err := os.Symlink(target, filepath.Join(root, link)); err != nil {
+			t.Skip("symlinks unavailable:", err)
+		}
+	}
+	m, err := newMatcher(SearchQuery{Pattern: "needle"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dir.Close() }()
+	if f, ok := searchFile(dir, "in/a.txt", m); !ok || len(f.Matches) != 1 {
+		t.Errorf("in/a.txt: %+v, %v", f, ok)
+	}
+	for _, rel := range []string{"file.txt", "folder/secret.txt", "../" + filepath.Base(outside) + "/secret.txt", "in", "missing.txt"} {
+		if f, ok := searchFile(dir, rel, m); ok {
+			t.Errorf("searched %s: %+v", rel, f)
+		}
+	}
+}
+
 func TestSearchUsesGitIgnore(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")

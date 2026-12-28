@@ -17,6 +17,7 @@ const (
 	ftsQuietPeriod   = 500 * time.Millisecond
 	ftsMaxDelay      = 2 * time.Second
 	ftsPollInterval  = 150 * time.Millisecond
+	ftsMinPause      = 10 * time.Millisecond
 	ftsProgressEvery = 250 * time.Millisecond
 )
 
@@ -111,8 +112,13 @@ func (w *Indexer) run(ctx context.Context) {
 	defer ticker.Stop()
 	firstSeen := make(map[string]time.Time)
 	retryAt := make(map[string]time.Time)
+	watch := w.db.watchChanges(ctx)
+	defer watch.close()
+	var queue ftsQueue
 	var lastEmit time.Time
 	var lastProgress FTSProgress
+	var progressVersion int64 // of the database lastProgress was counted from
+	var progressCurrent bool
 	emitProgress := func(running, force bool) {
 		if w.emit == nil {
 			return
@@ -121,10 +127,17 @@ func (w *Indexer) run(ctx context.Context) {
 		if !force && now.Sub(lastEmit) < ftsProgressEvery {
 			return
 		}
+		// An unchanged database gives the same counts, and counting them
+		// reads every session.
+		version, watched := watch.version(ctx)
+		if !force && progressCurrent && watched && version == progressVersion && running == lastProgress.Running {
+			return
+		}
 		p, err := w.db.ftsProgress(ctx, running)
 		if err != nil {
 			return
 		}
+		progressVersion, progressCurrent = version, watched
 		if !force && p == lastProgress {
 			return
 		}
@@ -133,34 +146,42 @@ func (w *Indexer) run(ctx context.Context) {
 	}
 	emitProgress(false, true)
 	_ = w.db.maintainFTS(ctx)
+	busy := false // indexing, with more jobs queued behind the last one
 	for ctx.Err() == nil {
-		jobs, err := w.db.pendingFTSJobs(ctx)
+		start := time.Now()
+		ran, succeeded := false, false
+		reread, err := queue.refresh(ctx, w.db, watch)
 		if err == nil {
 			now := time.Now()
-			present := make(map[string]struct{}, len(jobs))
-			for _, job := range jobs {
-				present[job.ref] = struct{}{}
-				if _, ok := firstSeen[job.ref]; !ok {
-					firstSeen[job.ref] = now
+			if reread {
+				present := make(map[string]struct{}, len(queue.jobs))
+				for _, job := range queue.jobs {
+					present[job.ref] = struct{}{}
+					if _, ok := firstSeen[job.ref]; !ok {
+						firstSeen[job.ref] = now
+					}
 				}
-			}
-			for ref := range firstSeen {
-				if _, ok := present[ref]; !ok {
-					delete(firstSeen, ref)
-					delete(retryAt, ref)
+				for ref := range firstSeen {
+					if _, ok := present[ref]; !ok {
+						delete(firstSeen, ref)
+						delete(retryAt, ref)
+					}
 				}
 			}
 			// Newest eligible job wins, but pending debounce and backoff
 			// never block another session's eligible job.
-			for _, job := range jobs {
+			for _, job := range queue.jobs {
 				if until := retryAt[job.ref]; now.Before(until) {
 					continue
 				}
 				if now.Sub(time.UnixMilli(job.updatedAt)) < ftsQuietPeriod && now.Sub(firstSeen[job.ref]) < ftsMaxDelay {
 					continue
 				}
-				emitProgress(true, true)
+				// Only the start of a run is reported at once; jobs of a
+				// backlog can follow each other within milliseconds.
+				emitProgress(true, !lastProgress.Running)
 				err := w.processJob(ctx, job)
+				ran, busy = true, len(queue.jobs) > 1
 				if err != nil && ctx.Err() == nil {
 					_ = w.db.failFTSJob(ctx, job, err)
 					// Retry failures with exponential backoff, capped at 30s.
@@ -169,16 +190,32 @@ func (w *Indexer) run(ctx context.Context) {
 				} else {
 					delete(firstSeen, job.ref)
 					delete(retryAt, job.ref)
+					succeeded = err == nil
 				}
-				emitProgress(false, false)
+				// Processing a job always calls for a new read, also when
+				// nothing was committed.
+				queue.current = false
 				break
 			}
 		}
-		emitProgress(false, false)
+		if !ran {
+			busy = false
+		}
+		emitProgress(busy, false)
+		// After a job that worked, the next queued one waits only about as
+		// long as this step took, or until the tick if that comes first: short
+		// jobs leave the CPU and the write lock free about half the time, and
+		// none starts later than by the tick. A failure waits for the tick, so
+		// unreadable sessions are not retried any faster.
+		var pause <-chan time.Time
+		if succeeded && busy {
+			pause = time.After(max(time.Since(start), ftsMinPause))
+		}
 		select {
 		case <-ctx.Done():
 		case <-ticker.C:
 		case <-w.wake:
+		case <-pause:
 		}
 	}
 	// Use a fresh bounded context for final progress after cancellation.

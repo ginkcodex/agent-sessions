@@ -982,7 +982,7 @@ test('open tabs show what changed on disk: viewers and clean editors take it, dr
   fixture.api.readFile = async (_dir, path) => { reads++; return { ...disk[path], path }; };
 
   await store.syncOpenFiles();
-  assert.deepEqual(probes, [['a.txt', 'b.txt']], 'one probe for all tabs');
+  assert.deepEqual(probes, [['b.txt', 'a.txt']], 'one probe for all tabs, the shown one first');
   assert.equal(reads, 0, 'unchanged files are not read');
 
   // A viewer takes the change.
@@ -1020,6 +1020,34 @@ test('open tabs show what changed on disk: viewers and clean editors take it, dr
   await store.syncOpenFiles();
   assert.equal(b.diskAbsent, true);
   assert.equal(b.content.text, 'agent\n', 'its text is retained');
+});
+
+test('open tabs past the probe byte limit are each checked in turn', async () => {
+  const { store, fixture } = await setup();
+  const sizes = { 'a.txt': 4, 'b.txt': 4, 'c.txt': 4, 'd.txt': 5 };
+  for (const path of ['b.txt', 'c.txt', 'd.txt']) {
+    store.openFile(path, { keep: true });
+    await tick();
+  }
+  // As the backend does: files are read in order until the batch's budget is spent.
+  const checked = [], probes = [];
+  fixture.api.probeFiles = async (_dir, paths) => {
+    probes.push(paths);
+    let budget = 8;
+    return { observations: paths.map(path => {
+      if (sizes[path] > budget) return { path, state: 'unknown', reason: 'limit' };
+      budget -= sizes[path];
+      checked.push(path);
+      return { path, state: 'present', revision: 'r1' };
+    }) };
+  };
+  for (let round = 0; round < 3; round++) await store.syncOpenFiles();
+  assert.deepEqual(probes, [
+    ['d.txt', 'a.txt', 'b.txt', 'c.txt'], ['a.txt'],
+    ['d.txt', 'b.txt', 'c.txt', 'a.txt'], ['b.txt'],
+    ['d.txt', 'c.txt', 'a.txt', 'b.txt'], ['c.txt'],
+  ]);
+  assert.deepEqual([...new Set(checked)].sort(), Object.keys(sizes));
 });
 
 test('open-file sync runs one at a time and never during a save', async () => {

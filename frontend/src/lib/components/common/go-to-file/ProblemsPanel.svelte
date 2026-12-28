@@ -23,7 +23,7 @@
   import Splitter from '../Splitter.svelte';
   import { codeDiagnostics as checks } from '../../../stores/codeDiagnostics.svelte';
   import { diagnosticKey, type CodeDiagnostic } from '../../../codeDiagnostics';
-  import { fileLevelFinding, orderedProblems, problemSeverities, problemKey, stepProblem } from '../../../problemNavigation';
+  import { fileLevelFinding, groupProblems, orderedProblems, problemSeverities, problemKey, stepProblem } from '../../../problemNavigation';
   import { codeCheckSummary, codeCheckStatusAction, toggleDisclosure } from '../../../codeCheckSummary';
   import { locationLabel, longMessage, messagePreview, severityLabels, toolName } from '../../../codeCheckLabels';
   // Every dialog opening mounts this collapsed: details and settings are never
@@ -48,7 +48,7 @@
   // Filters, navigation and the empty-result line only mean something once some
   // analysis is approved, or when retained findings are still listed.
   let listing = $derived(!!checks.analyzing || findings.length > 0);
-  let paths = $derived([...new Set(rows.map(f => f.diagnostic.path))]);
+  let groups = $derived(groupProblems(rows));
   let visible = $derived(rows.filter(f => !collapsed.includes(f.diagnostic.path)));
   let ownedFocus = false;
   let section: HTMLElement;
@@ -168,10 +168,10 @@
         onfocusin={() => ownedFocus = true} onfocusout={() => ownedFocus = false}
         onkeydown={(event) => { if (!blocked) problemKey(event, step); }}>
         {#if !rows.length && listing}<p class="note">{findings.length ? 'No problems match the severity filters.' : 'No problems reported.'}</p>{/if}
-        {#each paths as path (path)}
+        {#each groups as [path, found] (path)}
           <button type="button" class="file" aria-expanded={!collapsed.includes(path)} onclick={() => collapsed = collapsed.includes(path) ? collapsed.filter(p => p !== path) : [...collapsed, path]}>{path}</button>
           {#if !collapsed.includes(path)}
-            {#each rows.filter(f => f.diagnostic.path === path) as finding (diagnosticKey(finding.diagnostic))}
+            {#each found as finding (diagnosticKey(finding.diagnostic))}
               {@const d = finding.diagnostic}
               <button type="button" class="problem" data-problem-key={diagnosticKey(d)} aria-pressed={selected === diagnosticKey(d)} disabled={blocked} onclick={() => activate(d)}
                 title={`${span(d)} · ${attribution(finding)}`}>

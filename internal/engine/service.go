@@ -6,8 +6,10 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"iter"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -127,7 +129,7 @@ func (s *Service) ApplyReport(report scan.Report) {
 
 // ListGroups returns the grouped navigation tree for the filtered snapshot.
 func (s *Service) ListGroups(mode GroupMode, filter FilterOpts) ([]GroupNode, error) {
-	sessions := filterSessions(s.sessionSnapshot(), filter)
+	sessions := s.filteredSessions(filter)
 	nodes := buildGroupNodes(sessions, mode)
 	if mode != GroupModeAgentDir && mode != GroupModeFlat {
 		nodes = s.workspaceGroupNodes(nodes, filter)
@@ -141,7 +143,7 @@ func (s *Service) ListGroups(mode GroupMode, filter FilterOpts) ([]GroupNode, er
 func (s *Service) AgentCounts(filter FilterOpts) (map[string]int, error) {
 	filter.Agent = ""
 	counts := make(map[string]int)
-	for _, m := range filterSessions(s.sessionSnapshot(), filter) {
+	for m := range filterSessions(s.sessions(), filter) {
 		counts[string(m.Ref.Agent)]++
 	}
 	return counts, nil
@@ -150,7 +152,7 @@ func (s *Service) AgentCounts(filter FilterOpts) (map[string]int, error) {
 // ListSessions returns session metadata for one group (or every session when
 // groupKey is empty), filtered and sorted for the session list pane.
 func (s *Service) ListSessions(groupKey string, filter FilterOpts, sortOpts SortOpts) ([]model.SessionMeta, error) {
-	sessions := filterSessions(s.sessionSnapshot(), filter)
+	sessions := s.filteredSessions(filter)
 	if groupKey == "" {
 		sortSessions(sessions, sortOpts)
 		return sessions, nil
@@ -195,12 +197,22 @@ func (s *Service) withChatLive(m model.SessionMeta) model.SessionMeta {
 	return m
 }
 
-func (s *Service) sessionSnapshot() []model.SessionMeta {
-	sessions := s.catalog.All()
-	for i := range sessions {
-		sessions[i] = s.withChatLive(sessions[i])
+// sessions yields the catalog's sessions with their current chat liveness.
+func (s *Service) sessions() iter.Seq[model.SessionMeta] {
+	all := s.catalog.Sessions()
+	return func(yield func(model.SessionMeta) bool) {
+		for m := range all {
+			if !yield(s.withChatLive(m)) {
+				return
+			}
+		}
 	}
-	return sessions
+}
+
+// filteredSessions returns the sessions f selects, in a list of the caller's own.
+func (s *Service) filteredSessions(f FilterOpts) []model.SessionMeta {
+	out := make([]model.SessionMeta, 0, s.catalog.Len())
+	return slices.AppendSeq(out, filterSessions(s.sessions(), f))
 }
 
 // GetMessages returns one page of a session transcript.
@@ -556,45 +568,49 @@ func (s *Service) validateRefs(refs []model.SessionRef) error {
 	return s.ValidateRefs(refs)
 }
 
-func filterSessions(sessions []model.SessionMeta, f FilterOpts) []model.SessionMeta {
+// filterSessions yields the sessions f selects. With HasSubagents it goes
+// through sessions twice.
+func filterSessions(sessions iter.Seq[model.SessionMeta], f FilterOpts) iter.Seq[model.SessionMeta] {
 	query := strings.ToLower(strings.TrimSpace(f.Query))
 	path := strings.ToLower(strings.TrimSpace(f.Path))
 	agent := model.AgentID(f.Agent)
 	var hasChild map[string]bool
 	if f.HasSubagents {
 		hasChild = make(map[string]bool)
-		for _, m := range sessions {
+		for m := range sessions {
 			if m.ParentID != "" {
 				hasChild[model.SessionRef{Agent: m.Ref.Agent, ID: m.ParentID}.Key()] = true
 			}
 		}
 	}
-	out := make([]model.SessionMeta, 0, len(sessions))
-	for _, m := range sessions {
-		if agent != "" && m.Ref.Agent != agent {
-			continue
+	return func(yield func(model.SessionMeta) bool) {
+		for m := range sessions {
+			if agent != "" && m.Ref.Agent != agent {
+				continue
+			}
+			if f.LiveOnly && !m.Live {
+				continue
+			}
+			if f.HideSubagents && m.ParentID != "" {
+				continue
+			}
+			if !f.Archived && m.Archived {
+				continue
+			}
+			if query != "" && !matchesQuery(m, query) {
+				continue
+			}
+			if path != "" && !matchesPath(m, path) {
+				continue
+			}
+			if f.HasSubagents && !hasChild[m.Ref.Key()] {
+				continue
+			}
+			if !yield(m) {
+				return
+			}
 		}
-		if f.LiveOnly && !m.Live {
-			continue
-		}
-		if f.HideSubagents && m.ParentID != "" {
-			continue
-		}
-		if !f.Archived && m.Archived {
-			continue
-		}
-		if query != "" && !matchesQuery(m, query) {
-			continue
-		}
-		if path != "" && !matchesPath(m, path) {
-			continue
-		}
-		if f.HasSubagents && !hasChild[m.Ref.Key()] {
-			continue
-		}
-		out = append(out, m)
 	}
-	return out
 }
 
 func matchesQuery(m model.SessionMeta, query string) bool {
@@ -621,13 +637,24 @@ func matchesPath(m model.SessionMeta, path string) bool {
 		strings.Contains(strings.ToLower(m.RepoRoot), path)
 }
 
+// groupSessionRefs returns the sessions of the group with the given key. The
+// key's prefix names the one tree that holds it.
 func groupSessionRefs(groupKey string, sessions []model.SessionMeta) ([]model.SessionRef, bool) {
-	for _, mode := range []GroupMode{GroupModeDirAgent, GroupModeAgentDir, GroupModeFlat} {
-		nodes := buildGroupNodes(sessions, mode)
-		for _, node := range flattenGroupNodes(nodes) {
-			if node.Key == groupKey && len(node.Sessions) > 0 {
-				return node.Sessions, true
-			}
+	var mode GroupMode
+	switch prefix, _, _ := strings.Cut(groupKey, ":"); prefix {
+	case "dir", "dir-agent":
+		mode = GroupModeDirAgent
+	case "agent", "agent-dir":
+		mode = GroupModeAgentDir
+	case "session":
+		// A session's subtree is the same in every mode; Flat is the cheapest.
+		mode = GroupModeFlat
+	default:
+		return nil, false
+	}
+	for _, node := range flattenGroupNodes(buildGroupNodes(sessions, mode)) {
+		if node.Key == groupKey && len(node.Sessions) > 0 {
+			return node.Sessions, true
 		}
 	}
 	return nil, false
@@ -738,7 +765,7 @@ func (s *Service) knownDirectory(dir string) bool {
 		return true
 	}
 	want := pathutil.Clean(dir)
-	for _, m := range s.catalog.All() {
+	for m := range s.catalog.Sessions() {
 		if m.CWD != "" && pathutil.Clean(m.CWD) == want || m.RepoRoot != "" && pathutil.Clean(m.RepoRoot) == want {
 			return true
 		}

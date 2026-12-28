@@ -274,6 +274,8 @@ export class FilesStore {
   /** Do not write to old paths after a rename with an unknown outcome. */
   renameUncertain = $state<string | null>(null);
   private listSeq = 0;
+  /** The quiet list request in flight, and whether another was asked for meanwhile. */
+  private quietList?: { seq: number; epoch: number; again: boolean; done: Promise<void> };
   private readSeq = 0;
   private editVersion = 0;
   private dataHost: string | undefined;
@@ -285,6 +287,7 @@ export class FilesStore {
   setDiagnosticPaths(paths: () => string[]): void { this.diagnosticPaths = paths; }
   private extraProbeSeq = 0;
   private syncing = false;
+  private probeTurn = 0;
   private invalidations = new WeakMap<FileTab, Promise<void>>();
   private probeReads = new WeakMap<FileTab, number>();
   private invalidatePath: (dir: string, path: string) => Promise<void> = async () => {};
@@ -597,7 +600,31 @@ export class FilesStore {
   async refreshListing(): Promise<void> {
     const dir = this.dir;
     if (!dir || !this.listing || this.loadingList || this.refreshing || this.mutationError(this.dataHost)) return;
-    await this.list(dir, true);
+    // One request at a time. The reply to a running one may predate the change
+    // that led here, so it is followed by one more.
+    const running = this.quietList;
+    if (running && running.seq === this.listSeq && running.epoch === epoch()) {
+      running.again = true;
+      return running.done;
+    }
+    const state = { seq: 0, epoch: epoch(), again: false, done: Promise.resolve() };
+    this.quietList = state;
+    state.done = this.listQuietly(dir, state);
+    return state.done;
+  }
+
+  /** Lists until no more was asked for, or until another request takes over. */
+  private async listQuietly(dir: string, state: NonNullable<FilesStore['quietList']>): Promise<void> {
+    try {
+      do {
+        state.again = false;
+        const done = this.list(dir, true);
+        state.seq = this.listSeq;
+        await done;
+      } while (state.again && state.seq === this.listSeq && state.epoch === epoch() && !this.mutationError(this.dataHost));
+    } finally {
+      if (this.quietList === state) this.quietList = undefined;
+    }
   }
 
   /** Bounded, explicit observations only. No revision can prove rename or recreation. */
@@ -1414,6 +1441,18 @@ export class FilesStore {
   }
 
   /**
+   * The order to probe open tabs in: the shown one first, then the others,
+   * starting from a different one each time. turn is the one they start from.
+   */
+  private probeOrder(paths: string[]): { paths: string[]; turn?: string } {
+    const active = this.activeTab?.path;
+    const others = paths.filter(p => p !== active);
+    const from = others.length ? this.probeTurn++ % others.length : 0;
+    const rotated = [...others.slice(from), ...others.slice(0, from)];
+    return { paths: others.length < paths.length ? [active!, ...rotated] : rotated, turn: rotated[0] };
+  }
+
+  /**
    * Shows what changed on disk, such as an agent's edits, in the open tabs:
    * one cheap revision probe for all of them, then a read of only the files
    * that changed. Deletion and recreation go through the tab's own probe.
@@ -1424,16 +1463,24 @@ export class FilesStore {
     // A save or an unsettled save owns its tab's revision.
     const tabs = this.tabs.filter(t => tabOwner(t) === 'working' && !t.external && !t.gitBasis && !t.loading
       && !t.edit?.saving && !t.edit?.uncertain);
-    const paths = [...new Set(tabs.map(t => t.path))];
+    const { paths, turn } = this.probeOrder([...new Set(tabs.map(t => t.path))]);
     if (!paths.length) return;
     this.syncing = true;
     try {
       const seen = new Map<string, FileProbeResult['observations'][number]>();
-      for (let i = 0; i < paths.length; i += 32) {
-        const out = await api.probeFiles(dir, paths.slice(i, i + 32), host ?? '');
-        if (this.dir !== dir || started !== epoch() || connection !== this.connectionSeq || host !== link.dataHost) return;
+      const probe = async (batch: string[]): Promise<boolean> => {
+        const out = await api.probeFiles(dir, batch, host ?? '');
+        if (this.dir !== dir || started !== epoch() || connection !== this.connectionSeq || host !== link.dataHost) return false;
         for (const o of out.observations) seen.set(o.path, o);
+        return true;
+      };
+      for (let i = 0; i < paths.length; i += 32) {
+        if (!await probe(paths.slice(i, i + 32))) return;
       }
+      // A probe reads only so many bytes, so large files can leave one out
+      // every time. The one whose turn it is then gets a probe of its own.
+      const late = turn === undefined ? undefined : seen.get(turn);
+      if (late?.state === 'unknown' && late.reason === 'limit' && !await probe([late.path])) return;
       await Promise.all(tabs.filter(t => this.tabs.includes(t)).map(async tab => {
         const o = seen.get(tab.path);
         if (!o || o.state === 'unknown') return; // Unknown is never a change.

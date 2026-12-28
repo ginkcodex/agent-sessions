@@ -3972,3 +3972,174 @@ PC-01 (Codex first loads 942 ms total, median 89 ms).
 **Result:** Codex and OpenCode first pages are now a fifth or less of their
 uncapped size; Claude's are unchanged. Not measured: transfer and render
 time in the desktop app (PC-06).
+
+## PH-01–PH-03 — Search, catalog and Problems panel (2026-12-28)
+
+Synthetic data on Linux/WSL2, Ryzen 7 8845H, warm file cache; before is
+v1.8.1 ([performance-hotspots](plan/performance-hotspots.md)).
+
+| Operation | Before | After |
+|---|---|---|
+| `BenchmarkSearch`: 5,000 files, no match | 281–297 ms, 120 MB | 104–112 ms, 34 MB |
+| `BenchmarkCatalogRefresh/1000/changed` | 3.8–3.9 ms, 4.1 MB | 2.3 ms, 3.0 MB |
+| `BenchmarkCatalogRefresh/10000/changed` | 34.1–35.1 ms, 40.8 MB | 21.1–21.4 ms, 29.5 MB |
+| `BenchmarkKnownDirectory`: 10,000 sessions | 5.6–5.9 ms, 3.8 MB | 0.4 ms, 2 KB |
+| Grouping 10,000 problems in 1,000 files (Node) | 53 ms | 0.2 ms |
+
+Not measured: the desktop app, SSH, Windows (PH-14).
+
+## PH-04 and PH-05 — Tree reloads and group lookup (2026-12-28)
+
+Same machine, 10,000 synthetic sessions
+([performance-hotspots](plan/performance-hotspots.md)).
+
+| What | Before | After |
+|---|---|---|
+| Server work for a catalog event that leaves the tree alone | 24 ms, 40 MB, 3.1 MB sent | 0.86 ms |
+| List an agent group | 36 ms, 64 MB | 20 ms, 39 MB |
+| List one session's group | 16 ms, 34 MB | 12 ms, 23 MB |
+
+The first row's "after" includes applying the one-session update. Not measured
+in the desktop app.
+
+## PH-08 — Idle index worker (2026-12-28)
+
+Same machine, `BenchmarkIdleWorkerTick`. The worker polls every 150 ms.
+
+| Sessions | Queue read and progress count | Version checks only |
+|---|---|---|
+| 1,000 | 0.12 ms | 11 µs |
+| 10,000 | 1.9 ms | 12 µs |
+
+Before, the queue was read on every poll and progress counted on every other
+one.
+
+## PH-11 — Search with dense matches (2026-12-28)
+
+Same machine, `BenchmarkSearchDenseLine`: one 2 MB line with a million
+matches, cut at 1,000.
+
+| | Before | After |
+|---|---|---|
+| Time | 608 ms | 4.9 ms |
+| Allocated | 149 MB | 4.4 MB |
+
+## PH-10 — Probing open files (2026-12-28)
+
+Same machine, `BenchmarkProbe`: four 1 MiB files.
+
+| | Before | After |
+|---|---|---|
+| Time | 5.5 ms | 2.4 ms |
+| Allocated | 8.9 MB | 140 KB |
+
+## PH-12 — Long transcripts in the view (2026-12-28)
+
+Headless Chromium 155 build (Playwright `chromium-1255`, software drawing) on
+WSL2, 1440 × 900, a production build of the browser demo with generated
+messages (user text, reasoning, tool calls with 40 output lines, Markdown with
+a list, a link and a Go block). One run per cell. The demo backend's own time
+is left out. Not WebKit, WebView2 or the desktop app.
+
+The DOM as it is (`chat` is the default level):
+
+| Loaded | Level | Open | Refresh | Load earlier | Re-layout at a new width | Scroll frame, p95 | Renderer memory |
+|---|---|---|---|---|---|---|---|
+| 50 | chat | 24 ms | 13 ms | 20 ms | 2 ms | 16.8 ms | 120 MB |
+| 200 | chat | 90 ms | 14 ms | 26 ms | 5 ms | 16.9 ms | 138 MB |
+| 1,000 | chat | 375 ms | 32 ms | 52 ms | 24 ms | 16.8 ms | 231 MB |
+| 5,000 | chat | 1.66 s | 184 ms | 208 ms | 145 ms | 17.0 ms | 715 MB |
+| 50 | activity | 53 ms | 15 ms | 65 ms | 4 ms | 16.8 ms | 166 MB |
+| 200 | activity | 196 ms | 25 ms | 82 ms | 18 ms | 16.8 ms | 223 MB |
+| 1,000 | activity | 902 ms | 118 ms | 179 ms | 80 ms | 16.9 ms | 479 MB |
+| 5,000 | activity | 4.75 s | 583 ms | 695 ms | 488 ms | 51.8 ms | 1,879 MB |
+
+With `content-visibility: auto` on every row:
+
+| Loaded | Level | Open | Refresh | Load earlier | Re-layout at a new width | Scroll frame, p95 | Renderer memory |
+|---|---|---|---|---|---|---|---|
+| 200 | chat | 43 ms | 14 ms | 15 ms | 1 ms | 16.8 ms | 133 MB |
+| 1,000 | chat | 166 ms | 23 ms | 26 ms | 3 ms | 16.9 ms | 197 MB |
+| 5,000 | chat | 762 ms | 129 ms | 112 ms | 7 ms | 20.5 ms | 458 MB |
+| 200 | activity | 99 ms | 14 ms | 32 ms | 2 ms | 16.9 ms | 182 MB |
+| 1,000 | activity | 488 ms | 50 ms | 62 ms | 2 ms | 16.9 ms | 301 MB |
+| 5,000 | activity | 2.14 s | 273 ms | 247 ms | 10 ms | 48.7 ms | 937 MB |
+
+The view starts with 50 messages, and a refresh while following keeps the
+window's length, so hundreds of rows need repeated loading of earlier or later
+pages. Up to 200 loaded messages nothing needs changing.
+
+`content-visibility` is faster but moves things. Checked at 1,000 messages,
+with the browser's scroll anchoring on and then off (`overflow-anchor: none`,
+standing in for an engine without it):
+
+| | DOM | `content-visibility`, anchoring | `content-visibility`, no anchoring |
+|---|---|---|---|
+| Reader's place after loading earlier | 0 to −1 px | 0 px | −116 px (chat), 1,079 px (activity) |
+| Target of a jump, from the middle | 0 px | 0 px | up to 232 px (chat), 1,338 px (activity) |
+| Scroll height while reading upwards | fixed | changes by up to 7% | changes by up to 6% |
+
+Rows that have never been drawn count as 300 px, including the rows Chat
+level leaves empty (400 of 1,150 here), which made the scroll height 1.7 times
+too large. The DOM is exact with or without scroll anchoring. WebKit's
+behavior was not checked.
+
+**Choice:** keep the DOM, add no `content-visibility`. To bound the worst
+case, drop rows at the far end of the window (PH-20).
+
+## PH-13 — Drawing a live reply (2026-12-28)
+
+Same browser and machine as PH-12. The reply is Markdown with headings, lists,
+links, Go blocks and tables, streamed into the demo's live chat in chunks of
+16 characters. One run each.
+
+Every chunk as its own task, with layout forced after each (median time per
+chunk):
+
+| Reply length | At the start | Halfway | At the end | All chunks, before → after |
+|---|---|---|---|---|
+| 2,000 | 1.0 → 1.6 ms | 1.8 → 0.9 ms | 3.1 → 1.0 ms | 0.30 → 0.17 s |
+| 8,000 | 1.3 → 0.8 ms | 4.9 → 1.4 ms | 10 → 2.0 ms | 2.9 → 0.84 s |
+| 32,000 | 2.6 → 0.9 ms | 18.8 → 3.5 ms | 34.7 → 6.8 ms | 38.5 → 8.5 s |
+
+Main-thread time for 125 more chunks at a fixed rate:
+
+| Reply length, chunks a second | Before | After |
+|---|---|---|
+| 2,000, 30 | 979 ms | 561 ms |
+| 8,000, 30 | 1,693 ms | 789 ms |
+| 32,000, 30 | 4,189 ms (all of the time) | 1,420 ms |
+| 32,000, 100 | 1,388 ms (all of the time) | 1,140 ms |
+
+Turning the Markdown into HTML was a small part (2 ms at 32,000 characters);
+replacing and laying out the whole reply was the rest. Drawing at most once a
+frame was tried first and changed little (38.5 → 34.4 s; the fixed rates were
+unchanged). Keeping the leading blocks whose HTML did not change is what
+`patchHtml` does now.
+
+## PH-21 — Indexing a backlog (2026-12-28)
+
+After a job that worked, the worker used to wait for its next 150 ms tick. It
+now waits about as long as the job took (at least 10 ms), or until the tick if
+that comes first. Same machine as above, one run each.
+
+Real Claude parser on generated logs: 444 sessions, 132 MB (400 of 30 KB, 40 of
+1 MB, 4 of 20 MB), with a search every 100 ms and a scan commit and a session
+load every 500 ms while indexing.
+
+| | Before | After |
+|---|---|---|
+| Drain | 66.6 s | 18.6 s |
+| CPU time (share of one core) | 14.8 s (22%) | 13.7 s (73%) |
+| Progress events | 446 (6.7/s) | 74 (4.0/s) |
+| Peak heap, sampled | 66 MB | 45 MB |
+| Search, median / p95 | 0.38 / 0.54 ms | 0.38 / 0.66 ms |
+| Scan commit, median / p95 | 0.20 / 10.7 ms | 0.21 / 11.6 ms |
+| Session load, median / p95 | 5.3 / 10.6 ms | 5.3 / 11.3 ms |
+
+The CPU share includes Go's garbage collector on other cores. Replacing the
+tick with the pause, rather than adding the pause, gave 20.5 s and 66%, but
+would index a backlog of very large sessions more slowly than before.
+
+10,000 sessions of 20 text messages each, without log parsing: 2 min 44 s at
+52% of one core. At one job a tick they take at least 25 minutes.

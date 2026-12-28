@@ -1,6 +1,7 @@
 package files
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -152,9 +154,17 @@ func Search(ctx context.Context, root string, q SearchQuery) (SearchResult, erro
 	if !info.IsDir() {
 		return SearchResult{}, fmt.Errorf("%s is not a directory", root)
 	}
+	// Every file is opened through this one handle, so a symbolic link cannot
+	// lead the search out of the project.
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return SearchResult{}, err
+	}
+	defer func() { _ = dir.Close() }()
 	paths, ok := gitFiles(ctx, root)
 	if !ok {
-		listing, err := walk(ctx, root)
+		// Only the paths are needed, not the status of nested repositories.
+		listing, err := walkPaths(ctx, root, nil)
 		if err != nil {
 			return SearchResult{}, err
 		}
@@ -175,7 +185,7 @@ func Search(ctx context.Context, root string, q SearchQuery) (SearchResult, erro
 	for range min(runtime.GOMAXPROCS(0), 8) {
 		wg.Go(func() {
 			for i := range next {
-				f, ok := searchFile(root, selected[i], m)
+				f, ok := searchFile(dir, selected[i], m)
 				if !ok {
 					continue
 				}
@@ -253,47 +263,52 @@ func newMatcher(q SearchQuery) (matcher, error) {
 }
 
 // mayMatch reports whether text can have a match; false is certain.
-func (m matcher) mayMatch(text string) bool {
+func (m matcher) mayMatch(text []byte) bool {
 	if m.whole == nil {
 		return true
 	}
 	// $ comes before the CR of a CRLF line, as in the line-by-line search.
-	if strings.Contains(text, "\r\n") {
-		text = strings.ReplaceAll(text, "\r\n", "\n")
+	if crlf := []byte("\r\n"); bytes.Contains(text, crlf) {
+		text = bytes.ReplaceAll(text, crlf, []byte("\n"))
 	}
-	return m.whole.MatchString(text)
+	return m.whole.Match(text)
 }
 
 // searchFile returns the matches of m in the file rel names under root. ok
 // is false when the file was not searched: not a regular file, unreadable,
-// too large or not text.
-func searchFile(root, rel string, m matcher) (SearchFile, bool) {
-	full := filepath.Join(root, filepath.FromSlash(rel))
-	info, err := os.Lstat(full)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > MaxReadBytes {
-		return SearchFile{}, false
-	}
-	f, _, err := openRegular(root, full)
+// too large or not text. Revision is set only when there are matches: hashing
+// every file would cost more than searching it.
+func searchFile(root *os.Root, rel string, m matcher) (SearchFile, bool) {
+	f, info, err := openRegularAt(root, filepath.FromSlash(rel))
 	if err != nil {
 		return SearchFile{}, false
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, MaxReadBytes+1))
+	if info.Size() > MaxReadBytes {
+		return SearchFile{}, false
+	}
+	// The size only sets the buffer's; the file may have grown since.
+	var buf bytes.Buffer
+	buf.Grow(int(info.Size()) + bytes.MinRead)
+	_, err = buf.ReadFrom(io.LimitReader(f, MaxReadBytes+1))
+	data := buf.Bytes()
 	if err != nil || len(data) > MaxReadBytes || IsBinary(data) {
 		return SearchFile{}, false
 	}
-	out := SearchFile{Path: rel, Revision: revisionOf(data), Matches: []SearchMatch{}}
-	text := string(data)
-	if !m.mayMatch(text) {
+	out := SearchFile{Path: rel, Matches: []SearchMatch{}}
+	if !m.mayMatch(data) {
 		return out, true
 	}
+	text := string(data)
 	line := 0
 	for len(text) > 0 && !out.Truncated {
 		line++
 		s, rest, _ := strings.Cut(text, "\n")
 		text = rest
 		s = strings.TrimSuffix(s, "\r")
-		for _, at := range m.line.FindAllStringIndex(s, -1) {
+		var pos matchLine
+		// One more than there is room for tells whether the file is cut.
+		for _, at := range lineMatches(m.line, s, MaxFileMatches-len(out.Matches)+1) {
 			if at[0] == at[1] {
 				continue // an empty match marks nothing
 			}
@@ -301,29 +316,60 @@ func searchFile(root, rel string, m matcher) (SearchFile, bool) {
 				out.Truncated = true
 				break
 			}
-			out.Matches = append(out.Matches, newMatch(line, s, at[0], at[1]))
+			out.Matches = append(out.Matches, pos.newMatch(line, s, at[0], at[1]))
 		}
+	}
+	if len(out.Matches) > 0 {
+		out.Revision = revisionOf(data)
 	}
 	return out, true
 }
 
-// newMatch builds the match of s[start:end] on the given line.
-func newMatch(line int, s string, start, end int) SearchMatch {
-	m := SearchMatch{Line: line, Start: utf16Len(s[:start])}
+// lineMatches returns re's matches in s, leaving off only matches after the
+// want-th that is not empty.
+func lineMatches(re *regexp.Regexp, s string, want int) [][]int {
+	// A count gives the first matches of an unlimited search. It counts empty
+	// ones too, so any among them means all of them may be needed.
+	at := re.FindAllStringIndex(s, want)
+	if len(at) == want && slices.ContainsFunc(at, func(m []int) bool { return m[0] == m[1] }) {
+		return re.FindAllStringIndex(s, -1)
+	}
+	return at
+}
+
+// matchLine carries what one line's matches share, so that building them does
+// not read the line from its start every time.
+type matchLine struct {
+	indented   bool
+	indent     int // bytes of leading white space
+	at, before int // a byte offset and its UTF-16 column
+}
+
+// newMatch builds the match of s[start:end] on the given line. start must not
+// be less than in the call before.
+func (p *matchLine) newMatch(line int, s string, start, end int) SearchMatch {
+	if !p.indented {
+		p.indent = len(s) - len(strings.TrimLeftFunc(s, unicode.IsSpace))
+		p.indented = true
+	}
+	p.before += utf16Len(s[p.at:start])
+	p.at = start
+	m := SearchMatch{Line: line, Start: p.before}
 	m.End = m.Start + utf16Len(s[start:end])
-	from := len(s) - len(strings.TrimLeftFunc(s, unicode.IsSpace))
-	from = min(from, start)
+	from := min(p.indent, start)
 	to := len(s)
-	if utf8.RuneCountInString(s[from:]) > maxPreviewRunes {
+	// Longer than the window, told without counting the whole rest of the line.
+	if window := firstRunes(s[from:], maxPreviewRunes); len(window) < len(s)-from {
 		// Keep a little of what comes before the match, then fill the
 		// window with what follows.
-		if lead := s[from:start]; utf8.RuneCountInString(lead) > previewLead {
-			from = start - len(lastRunes(lead, previewLead))
+		if lead := lastRunes(s[from:start], previewLead); len(lead) < start-from {
+			from = start - len(lead)
 		}
 		to = from + len(firstRunes(s[from:], maxPreviewRunes))
 		to = max(to, end)
 	}
-	m.Preview = s[from:to]
+	// A copy, so that the result does not keep the whole file in memory.
+	m.Preview = strings.Clone(s[from:to])
 	m.PreviewStart = utf16Len(s[from:start])
 	m.PreviewEnd = m.PreviewStart + utf16Len(s[start:end])
 	return m
