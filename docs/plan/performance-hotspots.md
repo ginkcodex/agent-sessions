@@ -57,7 +57,8 @@ operation, not peak use.
 - **Search index (3), PH-07.** A parser's `FirstChanged` is relative to its own
   previous snapshot, which may not be the one the index stored. Skipping the
   unchanged part is right only when both are proven the same; otherwise the
-  index silently misses text.
+  index silently misses text. PH-07 made extracting the text cheaper instead;
+  the prefix is still rebuilt.
 - **Go to File (5), PH-09 and PH-10.** Changes made outside the app produce no
   event we could rely on, so the periodic refresh must stay. Size and time
   alone do not prove a file unchanged, so probes must keep hashing.

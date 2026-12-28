@@ -16,7 +16,7 @@ PH-14, which needs a person.
 | [PH-04](PH-04.md) | ✅ Done | Catalog events: skip reloads that change nothing | 20 min | PH-02 |
 | [PH-05](PH-05.md) | ✅ Done | Selected group: build one tree, not three | 10 min | PH-02 |
 | [PH-06](PH-06.md) | ⬜ Not started | Spike: first page without a full parse | 20 min | — |
-| [PH-07](PH-07.md) | ⬜ Not started | Search index: rebuild only the changed end | 30 min | — |
+| [PH-07](PH-07.md) | 🟡 Partial | Search index: rebuild only the changed end | 30 min | — |
 | [PH-08](PH-08.md) | ✅ Done | Index worker: cheaper idle polling | 15 min | — |
 | [PH-09](PH-09.md) | ✅ Done | Go to File: one refresh at a time | 20 min | — |
 | [PH-10](PH-10.md) | ✅ Done | Open files: stream hashes, active tab first | 15 min | — |

@@ -83,9 +83,7 @@ func truncateUTF8(s string, n int) string {
 // stripped (they carry snippet() marks), whitespace collapsed, capped at
 // max bytes on a UTF-8 boundary.
 func capText(s string, max int) string {
-	s = stripSentinels(s)
-	s = model.OneLine(s)
-	return truncateUTF8(s, max)
+	return model.OneLineCapped(stripSentinels(s), max)
 }
 
 func stripSentinels(s string) string {
