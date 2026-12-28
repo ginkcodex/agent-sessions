@@ -2,10 +2,12 @@ package files
 
 import (
 	"context"
+	"fmt"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -166,6 +168,33 @@ func TestMatchLineBuildsTheSameMatches(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Results must not hold on to the text of the files they were found in.
+func TestSearchResultsDoNotKeepFiles(t *testing.T) {
+	root := t.TempDir()
+	const files, size = 16, 4 << 20
+	text := "needle\n" + strings.Repeat("hay\n", size/4)
+	for i := range files {
+		if err := os.WriteFile(filepath.Join(root, fmt.Sprintf("f%02d.txt", i)), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	heap := func() int64 {
+		runtime.GC()
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return int64(m.HeapAlloc)
+	}
+	before := heap()
+	got, err := Search(context.Background(), root, SearchQuery{Pattern: "needle"})
+	if err != nil || got.Matches != files {
+		t.Fatal(got.Matches, err)
+	}
+	if held := heap() - before; held > size {
+		t.Fatalf("%d matches hold %d bytes", got.Matches, held)
+	}
+	runtime.KeepAlive(got)
 }
 
 func BenchmarkSearchDenseLine(b *testing.B) {

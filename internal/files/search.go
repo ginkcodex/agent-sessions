@@ -368,7 +368,8 @@ func (p *matchLine) newMatch(line int, s string, start, end int) SearchMatch {
 		to = from + len(firstRunes(s[from:], maxPreviewRunes))
 		to = max(to, end)
 	}
-	m.Preview = s[from:to]
+	// A copy, so that the result does not keep the whole file in memory.
+	m.Preview = strings.Clone(s[from:to])
 	m.PreviewStart = utf16Len(s[from:start])
 	m.PreviewEnd = m.PreviewStart + utf16Len(s[start:end])
 	return m

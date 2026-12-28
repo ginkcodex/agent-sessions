@@ -1,7 +1,7 @@
 # Performance hotspots — tasks
 
 - **Plan:** [performance-hotspots.md](../../plan/performance-hotspots.md)
-- **Progress:** 7/16 done
+- **Progress:** 8/16 done
 
 Planned 2026-12-28 from an audit of v1.8.1. PH-01 to PH-03 change no
 behavior and come first. PH-06, PH-12 and PH-13 measure before anything is
@@ -25,4 +25,4 @@ PH-14, which needs a person.
 | [PH-13](PH-13.md) | ⬜ Not started | Profile live replies, fix if needed | 20 min | — |
 | [PH-14](PH-14.md) | ⬜ Not started | Desktop check of PH-01 to PH-05 | 1 h (a person) | PH-01 to PH-05 |
 | [PH-15](PH-15.md) | ⬜ Not started | Index backlog: queue read and count per job | 1 h | PH-08 |
-| [PH-16](PH-16.md) | ⬜ Not started | Search: previews keep whole files in memory | 15 min | PH-11 |
+| [PH-16](PH-16.md) | ✅ Done | Search: previews keep whole files in memory | 15 min | PH-11 |
