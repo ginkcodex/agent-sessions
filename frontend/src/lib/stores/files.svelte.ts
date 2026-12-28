@@ -274,6 +274,8 @@ export class FilesStore {
   /** Do not write to old paths after a rename with an unknown outcome. */
   renameUncertain = $state<string | null>(null);
   private listSeq = 0;
+  /** The quiet list request in flight, and whether another was asked for meanwhile. */
+  private quietList?: { seq: number; epoch: number; again: boolean; done: Promise<void> };
   private readSeq = 0;
   private editVersion = 0;
   private dataHost: string | undefined;
@@ -597,7 +599,31 @@ export class FilesStore {
   async refreshListing(): Promise<void> {
     const dir = this.dir;
     if (!dir || !this.listing || this.loadingList || this.refreshing || this.mutationError(this.dataHost)) return;
-    await this.list(dir, true);
+    // One request at a time. The reply to a running one may predate the change
+    // that led here, so it is followed by one more.
+    const running = this.quietList;
+    if (running && running.seq === this.listSeq && running.epoch === epoch()) {
+      running.again = true;
+      return running.done;
+    }
+    const state = { seq: 0, epoch: epoch(), again: false, done: Promise.resolve() };
+    this.quietList = state;
+    state.done = this.listQuietly(dir, state);
+    return state.done;
+  }
+
+  /** Lists until no more was asked for, or until another request takes over. */
+  private async listQuietly(dir: string, state: NonNullable<FilesStore['quietList']>): Promise<void> {
+    try {
+      do {
+        state.again = false;
+        const done = this.list(dir, true);
+        state.seq = this.listSeq;
+        await done;
+      } while (state.again && state.seq === this.listSeq && state.epoch === epoch() && !this.mutationError(this.dataHost));
+    } finally {
+      if (this.quietList === state) this.quietList = undefined;
+    }
   }
 
   /** Bounded, explicit observations only. No revision can prove rename or recreation. */
