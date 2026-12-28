@@ -4116,3 +4116,30 @@ replacing and laying out the whole reply was the rest. Drawing at most once a
 frame was tried first and changed little (38.5 → 34.4 s; the fixed rates were
 unchanged). Keeping the leading blocks whose HTML did not change is what
 `patchHtml` does now.
+
+## PH-21 — Indexing a backlog (2026-12-28)
+
+After a job that worked, the worker used to wait for its next 150 ms tick. It
+now waits about as long as the job took (at least 10 ms), or until the tick if
+that comes first. Same machine as above, one run each.
+
+Real Claude parser on generated logs: 444 sessions, 132 MB (400 of 30 KB, 40 of
+1 MB, 4 of 20 MB), with a search every 100 ms and a scan commit and a session
+load every 500 ms while indexing.
+
+| | Before | After |
+|---|---|---|
+| Drain | 66.6 s | 18.6 s |
+| CPU time (share of one core) | 14.8 s (22%) | 13.7 s (73%) |
+| Progress events | 446 (6.7/s) | 74 (4.0/s) |
+| Peak heap, sampled | 66 MB | 45 MB |
+| Search, median / p95 | 0.38 / 0.54 ms | 0.38 / 0.66 ms |
+| Scan commit, median / p95 | 0.20 / 10.7 ms | 0.21 / 11.6 ms |
+| Session load, median / p95 | 5.3 / 10.6 ms | 5.3 / 11.3 ms |
+
+The CPU share includes Go's garbage collector on other cores. Replacing the
+tick with the pause, rather than adding the pause, gave 20.5 s and 66%, but
+would index a backlog of very large sessions more slowly than before.
+
+10,000 sessions of 20 text messages each, without log parsing: 2 min 44 s at
+52% of one core. At one job a tick they take at least 25 minutes.

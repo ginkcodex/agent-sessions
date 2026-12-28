@@ -1,7 +1,7 @@
 # Performance hotspots — tasks
 
 - **Plan:** [performance-hotspots.md](../../plan/performance-hotspots.md)
-- **Progress:** 15/21 done
+- **Progress:** 16/21 done
 
 Planned 2026-12-28 from an audit of v1.8.1. PH-01 to PH-03 change no
 behavior and come first. PH-06, PH-12 and PH-13 measure before anything is
@@ -30,4 +30,4 @@ PH-14, which needs a person.
 | [PH-18](PH-18.md) | ⛔ Blocked | First page: store a boundary at each full parse | 2 h | — |
 | [PH-19](PH-19.md) | ⛔ Blocked | First page: serve it from the boundary | 3 h | PH-18 |
 | [PH-20](PH-20.md) | ⛔ Blocked | Bound the loaded transcript window | 3 h | — |
-| [PH-21](PH-21.md) | ⛔ Blocked | Index a backlog faster than one job per tick | 1 h | — |
+| [PH-21](PH-21.md) | ✅ Done | Index a backlog faster than one job per tick | 1 h | — |

@@ -111,7 +111,7 @@ M0-01 → M0-02 → M0-03 → M0-07 → M0-08 → M0-09 → M0-10 → M1-13 → 
 | Performance M3 | [performance-m3](docs/plan/performance-m3.md) | [performance-m3/](docs/tasks/performance-m3/README.md) | 10/10 ✅ |
 | Startup responsiveness | [performance-startup](docs/plan/performance-startup.md) | [performance-startup/](docs/tasks/performance-startup/README.md) | 10/10 ✅ |
 | Transcript page cap | [transcript-page-cap](docs/plan/transcript-page-cap.md) | [transcript-page-cap/](docs/tasks/transcript-page-cap/README.md) | 5/6 ✅ · 1 ⬜ |
-| Performance hotspots | [performance-hotspots](docs/plan/performance-hotspots.md) | [performance-hotspots/](docs/tasks/performance-hotspots/README.md) | 15/21 ✅ · 1 🟡 · 4 ⛔ · 1 ⬜ |
+| Performance hotspots | [performance-hotspots](docs/plan/performance-hotspots.md) | [performance-hotspots/](docs/tasks/performance-hotspots/README.md) | 16/21 ✅ · 1 🟡 · 3 ⛔ · 1 ⬜ |
 | Consent-based managed tools | [tool-installation](docs/plan/tool-installation.md) | [tool-installation/](docs/tasks/tool-installation/README.md) | 5/6 ✅ · 1 ⬜ |
 | Native-tone dark surfaces | [dark-tone](docs/plan/dark-tone.md) | [dark-tone/](docs/tasks/dark-tone/README.md) | 6/6 ✅ |
 | Centered dialog close buttons | [dialog-close](docs/plan/dialog-close.md) | [dialog-close/](docs/tasks/dialog-close/README.md) | 2/2 ✅ |

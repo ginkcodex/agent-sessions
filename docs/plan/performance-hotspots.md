@@ -71,8 +71,8 @@ operation, not peak use.
   dropping far rows (PH-20), which waits for a decision. PH-13 keeps a live reply's
   unchanged blocks instead of delaying chunks, so their order is untouched.
 - **Index backlog, PH-15.** The queue read is not what bounds a drain; the one
-  job per 150 ms tick is (PH-21), and changing that trades CPU for time, so it
-  waits for a decision.
+  job per 150 ms tick is. PH-21 shortens that wait after a job that worked,
+  trading CPU share for time; failures keep the tick.
 
 ### Dropped
 
