@@ -1,0 +1,79 @@
+package engine
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/ginkcode/agent-sessions/internal/model"
+	"github.com/ginkcode/agent-sessions/internal/provider"
+	"github.com/ginkcode/agent-sessions/internal/scan"
+)
+
+// BenchmarkCatalogRefresh measures what a client asks for after a catalog
+// event: the tree, the agent counts and the whole session list. In "changed"
+// a session changes before each round, as when an agent is writing; in
+// "unchanged" the catalog stays as it is.
+func BenchmarkCatalogRefresh(b *testing.B) {
+	for _, n := range []int{1000, 10000} {
+		for _, changed := range []bool{true, false} {
+			name := "unchanged"
+			if changed {
+				name = "changed"
+			}
+			b.Run(fmt.Sprintf("%d/%s", n, name), func(b *testing.B) {
+				catalog, all := benchCatalog(n)
+				svc := NewService(catalog, nil)
+				b.ReportAllocs()
+				i := 0
+				for b.Loop() {
+					if changed {
+						m := all[i%n]
+						m.UpdatedAt = m.UpdatedAt.Add(time.Duration(i) * time.Minute)
+						catalog.Apply(provider.ScanResult{Changed: []model.SessionMeta{m}})
+						i++
+					}
+					if _, err := svc.ListGroups(GroupModeAgentDir, FilterOpts{}); err != nil {
+						b.Fatal(err)
+					}
+					if counts, err := svc.AgentCounts(FilterOpts{}); err != nil || counts[string(model.AgentClaude)] != n {
+						b.Fatalf("counts = %v, err = %v", counts, err)
+					}
+					if rows, err := svc.ListSessions("", FilterOpts{}, SortOpts{Desc: true}); err != nil || len(rows) != n {
+						b.Fatalf("rows = %d, err = %v", len(rows), err)
+					}
+				}
+			})
+		}
+	}
+}
+
+// BenchmarkKnownDirectory measures the check made for every file request.
+func BenchmarkKnownDirectory(b *testing.B) {
+	catalog, all := benchCatalog(10000)
+	svc := NewService(catalog, nil)
+	dir := all[0].CWD // the oldest session's
+	b.ReportAllocs()
+	for b.Loop() {
+		if !svc.knownDirectory(dir) {
+			b.Fatal("directory not known")
+		}
+	}
+}
+
+func benchCatalog(n int) (*scan.Catalog, []model.SessionMeta) {
+	start := time.Unix(1_600_000_000, 0)
+	all := make([]model.SessionMeta, n)
+	for i := range all {
+		all[i] = model.SessionMeta{
+			Ref:       model.SessionRef{Agent: model.AgentClaude, ID: fmt.Sprintf("session-%05d", i)},
+			Title:     "synthetic session",
+			CWD:       fmt.Sprintf("/tmp/synthetic/project%03d", i*100/n),
+			CreatedAt: start,
+			UpdatedAt: start.Add(time.Duration(i) * time.Second),
+		}
+	}
+	catalog := scan.NewCatalog()
+	catalog.Reset(all)
+	return catalog, all
+}

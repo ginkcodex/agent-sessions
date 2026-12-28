@@ -3972,3 +3972,18 @@ PC-01 (Codex first loads 942 ms total, median 89 ms).
 **Result:** Codex and OpenCode first pages are now a fifth or less of their
 uncapped size; Claude's are unchanged. Not measured: transfer and render
 time in the desktop app (PC-06).
+
+## PH-01–PH-03 — Search, catalog and Problems panel (2026-12-28)
+
+Synthetic data on Linux/WSL2, Ryzen 7 8845H, warm file cache; before is
+v1.8.1 ([performance-hotspots](plan/performance-hotspots.md)).
+
+| Operation | Before | After |
+|---|---|---|
+| `BenchmarkSearch`: 5,000 files, no match | 281–297 ms, 120 MB | 104–112 ms, 34 MB |
+| `BenchmarkCatalogRefresh/1000/changed` | 3.8–3.9 ms, 4.1 MB | 2.3 ms, 3.0 MB |
+| `BenchmarkCatalogRefresh/10000/changed` | 34.1–35.1 ms, 40.8 MB | 21.1–21.4 ms, 29.5 MB |
+| `BenchmarkKnownDirectory`: 10,000 sessions | 5.6–5.9 ms, 3.8 MB | 0.4 ms, 2 KB |
+| Grouping 10,000 problems in 1,000 files (Node) | 53 ms | 0.2 ms |
+
+Not measured: the desktop app, SSH, Windows (PH-14).

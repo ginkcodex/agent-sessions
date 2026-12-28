@@ -5,7 +5,7 @@ import ts from 'typescript';
 import * as navigation from '../src/lib/problemNavigation.ts';
 import { diagnosticKey } from '../src/lib/codeDiagnostics.ts';
 import { fixtureStore, loadServerComponent, loadServerModule, renderWithFixture } from './helpers.mjs';
-const { orderedProblems, stepProblem, problemKey, problemPath, rangeOffsets, problemLocation, matchesProblemNavigation } = navigation;
+const { orderedProblems, groupProblems, stepProblem, problemKey, problemPath, rangeOffsets, problemLocation, matchesProblemNavigation } = navigation;
 const range = { start: { line: 0, character: 1 }, end: { line: 1, character: 2 } };
 const diagnostic = (extra = {}) => ({ path: 'a.md', severity: 'error', message: '<script>attack</script>', source: 'go', freshness: 'current', basis: { kind: 'saved', revision: 'r' }, range, ...extra });
 const finding = d => ({ diagnostic: d, entries: [{ providerId: 'go', diagnostic: d }] });
@@ -37,6 +37,19 @@ test('stable ordering, filtered-set wrap and real keyboard handler do not change
   assert.equal(problemKey({ key: 'ArrowDown', ctrlKey: true }, step), false);
   assert.equal(stepProblem([], selected, 1), undefined);
   assert.equal(stepProblem(rows, 'removed', -1), rows[1]);
+});
+
+test('grouping by path equals filtering the ordered rows for each path', () => {
+  const severities = ['hint', 'error', 'warning'];
+  // Paths that object keys would reorder or collide with keep their place too.
+  const input = Array.from({ length: 60 }, (_, i) => finding(diagnostic({
+    path: ['b.ts', '10', '2', '__proto__', 'a/b.ts'][i % 5], severity: severities[i % 3], message: `m${i % 7}`, code: `${i}` })));
+  for (const enabled of [severities, ['error'], []]) {
+    const rows = orderedProblems(input, enabled);
+    const paths = [...new Set(rows.map(f => f.diagnostic.path))];
+    assert.deepEqual([...groupProblems(rows)], paths.map(path => [path, rows.filter(f => f.diagnostic.path === path)]));
+  }
+  assert.equal(groupProblems([]).size, 0);
 });
 
 test('indexed source ranges preserve mixed newlines, lone CR, UTF16 and empty EOF boundaries', () => {
@@ -78,6 +91,14 @@ test('expanded panel groups and escapes attributed file-level and stale findings
   const html = await renderWithFixture(panel, { checks: { findings } }, { expanded: true, onnavigate() {} });
   for (const text of ['a.md', 'z.ts', 'File-level', 'stale', 'go (go)', '1:2–2:3', 'Previous problem', 'Next problem', '&lt;script>']) assert.ok(html.includes(text), text);
   assert.doesNotMatch(html, /<script>|href=/);
+});
+
+test('expanded panel lists each file once with its findings, errors first', async () => {
+  const findings = [['z.ts', 'error', 'z1'], ['a.md', 'hint', 'a2'], ['z.ts', 'warning', 'z2'], ['a.md', 'error', 'a1']]
+    .map(([path, severity, message]) => finding(diagnostic({ path, severity, message })));
+  const html = await renderWithFixture(panel, { checks: { findings } }, { expanded: true, onnavigate() {} });
+  const results = html.slice(html.indexOf('aria-label="Problems by file"')).replace(/title="[^"]*"|data-problem-key="[^"]*"/g, '');
+  assert.deepEqual(results.match(/>(?:a\.md|z\.ts|a1|a2|z1|z2)(?=<)/g).map(s => s.slice(1)), ['a.md', 'a1', 'a2', 'z.ts', 'z1', 'z2']);
 });
 
 test('panel is collapsed initially and exposes count without executable content', async () => {

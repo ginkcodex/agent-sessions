@@ -30,6 +30,11 @@ func TestSpecialFileReadsDoNotBlock(t *testing.T) {
 	if err := os.Symlink("fifo", filepath.Join(root, "link")); err != nil {
 		t.Fatal(err)
 	}
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dir.Close() }()
 	for _, name := range []string{"fifo", "link", "socket"} {
 		for label, read := range map[string]func() error{
 			"read":         func() error { _, err := Read(context.Background(), root, name); return err },
@@ -56,7 +61,7 @@ func TestSpecialFileReadsDoNotBlock(t *testing.T) {
 				}
 			})
 		}
-		if _, ok := searchFile(root, name, matcher{}); ok {
+		if _, ok := searchFile(dir, name, matcher{}); ok {
 			t.Fatalf("search accepted %s", name)
 		}
 	}

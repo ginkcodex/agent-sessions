@@ -17,6 +17,16 @@ export function orderedProblems(findings: AttributedCodeDiagnostic[], enabled: r
       || compare(x.message, y.message) || compare(x.code ?? '', y.code ?? '');
   });
 }
+/** Findings by path, in one pass. Paths and the findings of each keep their order. */
+export function groupProblems(findings: readonly AttributedCodeDiagnostic[]): Map<string, AttributedCodeDiagnostic[]> {
+  const groups = new Map<string, AttributedCodeDiagnostic[]>();
+  for (const finding of findings) {
+    const group = groups.get(finding.diagnostic.path);
+    if (group) group.push(finding);
+    else groups.set(finding.diagnostic.path, [finding]);
+  }
+  return groups;
+}
 export function stepProblem(findings: AttributedCodeDiagnostic[], selected: string | undefined, direction: number) {
   if (!findings.length) return undefined;
   const at = findings.findIndex(f => diagnosticKey(f.diagnostic) === selected);

@@ -1,6 +1,7 @@
 package files
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -152,6 +153,13 @@ func Search(ctx context.Context, root string, q SearchQuery) (SearchResult, erro
 	if !info.IsDir() {
 		return SearchResult{}, fmt.Errorf("%s is not a directory", root)
 	}
+	// Every file is opened through this one handle, so a symbolic link cannot
+	// lead the search out of the project.
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return SearchResult{}, err
+	}
+	defer func() { _ = dir.Close() }()
 	paths, ok := gitFiles(ctx, root)
 	if !ok {
 		listing, err := walk(ctx, root)
@@ -175,7 +183,7 @@ func Search(ctx context.Context, root string, q SearchQuery) (SearchResult, erro
 	for range min(runtime.GOMAXPROCS(0), 8) {
 		wg.Go(func() {
 			for i := range next {
-				f, ok := searchFile(root, selected[i], m)
+				f, ok := searchFile(dir, selected[i], m)
 				if !ok {
 					continue
 				}
@@ -253,40 +261,43 @@ func newMatcher(q SearchQuery) (matcher, error) {
 }
 
 // mayMatch reports whether text can have a match; false is certain.
-func (m matcher) mayMatch(text string) bool {
+func (m matcher) mayMatch(text []byte) bool {
 	if m.whole == nil {
 		return true
 	}
 	// $ comes before the CR of a CRLF line, as in the line-by-line search.
-	if strings.Contains(text, "\r\n") {
-		text = strings.ReplaceAll(text, "\r\n", "\n")
+	if crlf := []byte("\r\n"); bytes.Contains(text, crlf) {
+		text = bytes.ReplaceAll(text, crlf, []byte("\n"))
 	}
-	return m.whole.MatchString(text)
+	return m.whole.Match(text)
 }
 
 // searchFile returns the matches of m in the file rel names under root. ok
 // is false when the file was not searched: not a regular file, unreadable,
-// too large or not text.
-func searchFile(root, rel string, m matcher) (SearchFile, bool) {
-	full := filepath.Join(root, filepath.FromSlash(rel))
-	info, err := os.Lstat(full)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > MaxReadBytes {
-		return SearchFile{}, false
-	}
-	f, _, err := openRegular(root, full)
+// too large or not text. Revision is set only when there are matches: hashing
+// every file would cost more than searching it.
+func searchFile(root *os.Root, rel string, m matcher) (SearchFile, bool) {
+	f, info, err := openRegularAt(root, filepath.FromSlash(rel))
 	if err != nil {
 		return SearchFile{}, false
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, MaxReadBytes+1))
+	if info.Size() > MaxReadBytes {
+		return SearchFile{}, false
+	}
+	// The size only sets the buffer's; the file may have grown since.
+	var buf bytes.Buffer
+	buf.Grow(int(info.Size()) + bytes.MinRead)
+	_, err = buf.ReadFrom(io.LimitReader(f, MaxReadBytes+1))
+	data := buf.Bytes()
 	if err != nil || len(data) > MaxReadBytes || IsBinary(data) {
 		return SearchFile{}, false
 	}
-	out := SearchFile{Path: rel, Revision: revisionOf(data), Matches: []SearchMatch{}}
-	text := string(data)
-	if !m.mayMatch(text) {
+	out := SearchFile{Path: rel, Matches: []SearchMatch{}}
+	if !m.mayMatch(data) {
 		return out, true
 	}
+	text := string(data)
 	line := 0
 	for len(text) > 0 && !out.Truncated {
 		line++
@@ -303,6 +314,9 @@ func searchFile(root, rel string, m matcher) (SearchFile, bool) {
 			}
 			out.Matches = append(out.Matches, newMatch(line, s, at[0], at[1]))
 		}
+	}
+	if len(out.Matches) > 0 {
+		out.Revision = revisionOf(data)
 	}
 	return out, true
 }

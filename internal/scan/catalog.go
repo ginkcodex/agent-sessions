@@ -2,9 +2,11 @@
 package scan
 
 import (
+	"iter"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/ginkcode/agent-sessions/internal/model"
 	"github.com/ginkcode/agent-sessions/internal/provider"
@@ -14,6 +16,10 @@ import (
 type Catalog struct {
 	mu    sync.RWMutex
 	byKey map[string]model.SessionMeta
+	// sorted caches byKey as a sorted list, nil after a change. The list
+	// itself is never modified. It is stored with mu held for reading and
+	// cleared with mu held for writing, so it always matches byKey.
+	sorted atomic.Pointer[[]model.SessionMeta]
 }
 
 func NewCatalog() *Catalog {
@@ -31,6 +37,7 @@ func (c *Catalog) Apply(result provider.ScanResult) {
 func (c *Catalog) Remove(refs []model.SessionRef) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.sorted.Store(nil)
 	for _, ref := range refs {
 		delete(c.byKey, ref.Key())
 	}
@@ -40,6 +47,7 @@ func (c *Catalog) Remove(refs []model.SessionRef) {
 func (c *Catalog) Reset(metas []model.SessionMeta) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.sorted.Store(nil)
 	c.byKey = make(map[string]model.SessionMeta, len(metas))
 	for _, m := range metas {
 		c.byKey[m.Ref.Key()] = m
@@ -52,7 +60,9 @@ func (c *Catalog) ApplyLive(id model.AgentID, result provider.ScanResult, live m
 	return c.applyLive(id, result, live, liveErr, hasLive)
 }
 
+// apply updates byKey; the caller holds mu for writing.
 func (c *Catalog) apply(result provider.ScanResult) {
+	c.sorted.Store(nil)
 	if c.byKey == nil {
 		c.byKey = make(map[string]model.SessionMeta)
 	}
@@ -117,14 +127,40 @@ func (c *Catalog) applyLive(id model.AgentID, result provider.ScanResult, live m
 
 // All returns a sorted, independent snapshot of every session.
 func (c *Catalog) All() []model.SessionMeta {
+	list := c.list()
+	out := make([]model.SessionMeta, len(list))
+	copy(out, list)
+	return out
+}
+
+// Sessions yields every session present when it was called, in All's order,
+// without making a copy of the list first.
+func (c *Catalog) Sessions() iter.Seq[model.SessionMeta] {
+	return slices.Values(c.list())
+}
+
+// Len returns the number of sessions.
+func (c *Catalog) Len() int {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	out := make([]model.SessionMeta, 0, len(c.byKey))
-	for _, m := range c.byKey {
-		out = append(out, m)
+	return len(c.byKey)
+}
+
+// list returns every session, sorted. The list is shared: callers must not
+// modify it.
+func (c *Catalog) list() []model.SessionMeta {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if list := c.sorted.Load(); list != nil {
+		return *list
 	}
-	sortSessions(out)
-	return out
+	list := make([]model.SessionMeta, 0, len(c.byKey))
+	for _, m := range c.byKey {
+		list = append(list, m)
+	}
+	sortSessions(list)
+	c.sorted.Store(&list)
+	return list
 }
 
 // Get returns the metadata for one session, if it exists.
