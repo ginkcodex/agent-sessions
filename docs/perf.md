@@ -4032,3 +4032,57 @@ Same machine, `BenchmarkProbe`: four 1 MiB files.
 |---|---|---|
 | Time | 5.5 ms | 2.4 ms |
 | Allocated | 8.9 MB | 140 KB |
+
+## PH-12 — Long transcripts in the view (2026-12-28)
+
+Headless Chromium 155 build (Playwright `chromium-1255`, software drawing) on
+WSL2, 1440 × 900, a production build of the browser demo with generated
+messages (user text, reasoning, tool calls with 40 output lines, Markdown with
+a list, a link and a Go block). One run per cell. The demo backend's own time
+is left out. Not WebKit, WebView2 or the desktop app.
+
+The DOM as it is (`chat` is the default level):
+
+| Loaded | Level | Open | Refresh | Load earlier | Re-layout at a new width | Scroll frame, p95 | Renderer memory |
+|---|---|---|---|---|---|---|---|
+| 50 | chat | 24 ms | 13 ms | 20 ms | 2 ms | 16.8 ms | 120 MB |
+| 200 | chat | 90 ms | 14 ms | 26 ms | 5 ms | 16.9 ms | 138 MB |
+| 1,000 | chat | 375 ms | 32 ms | 52 ms | 24 ms | 16.8 ms | 231 MB |
+| 5,000 | chat | 1.66 s | 184 ms | 208 ms | 145 ms | 17.0 ms | 715 MB |
+| 50 | activity | 53 ms | 15 ms | 65 ms | 4 ms | 16.8 ms | 166 MB |
+| 200 | activity | 196 ms | 25 ms | 82 ms | 18 ms | 16.8 ms | 223 MB |
+| 1,000 | activity | 902 ms | 118 ms | 179 ms | 80 ms | 16.9 ms | 479 MB |
+| 5,000 | activity | 4.75 s | 583 ms | 695 ms | 488 ms | 51.8 ms | 1,879 MB |
+
+With `content-visibility: auto` on every row:
+
+| Loaded | Level | Open | Refresh | Load earlier | Re-layout at a new width | Scroll frame, p95 | Renderer memory |
+|---|---|---|---|---|---|---|---|
+| 200 | chat | 43 ms | 14 ms | 15 ms | 1 ms | 16.8 ms | 133 MB |
+| 1,000 | chat | 166 ms | 23 ms | 26 ms | 3 ms | 16.9 ms | 197 MB |
+| 5,000 | chat | 762 ms | 129 ms | 112 ms | 7 ms | 20.5 ms | 458 MB |
+| 200 | activity | 99 ms | 14 ms | 32 ms | 2 ms | 16.9 ms | 182 MB |
+| 1,000 | activity | 488 ms | 50 ms | 62 ms | 2 ms | 16.9 ms | 301 MB |
+| 5,000 | activity | 2.14 s | 273 ms | 247 ms | 10 ms | 48.7 ms | 937 MB |
+
+The view starts with 50 messages, and a refresh while following keeps the
+window's length, so hundreds of rows need repeated loading of earlier or later
+pages. Up to 200 loaded messages nothing needs changing.
+
+`content-visibility` is faster but moves things. Checked at 1,000 messages,
+with the browser's scroll anchoring on and then off (`overflow-anchor: none`,
+standing in for an engine without it):
+
+| | DOM | `content-visibility`, anchoring | `content-visibility`, no anchoring |
+|---|---|---|---|
+| Reader's place after loading earlier | 0 to −1 px | 0 px | −116 px (chat), 1,079 px (activity) |
+| Target of a jump, from the middle | 0 px | 0 px | up to 232 px (chat), 1,338 px (activity) |
+| Scroll height while reading upwards | fixed | changes by up to 7% | changes by up to 6% |
+
+Rows that have never been drawn count as 300 px, including the rows Chat
+level leaves empty (400 of 1,150 here), which made the scroll height 1.7 times
+too large. The DOM is exact with or without scroll anchoring. WebKit's
+behavior was not checked.
+
+**Choice:** keep the DOM, add no `content-visibility`. To bound the worst
+case, drop rows at the far end of the window (PH-20).

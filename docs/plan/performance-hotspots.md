@@ -66,7 +66,9 @@ operation, not peak use.
   alone do not prove a file unchanged, so probes must keep hashing.
 - **Transcript DOM (6), PH-12, and live Markdown (7), PH-13.** Profile first.
   Dropping rows can break scroll anchors, find and focus; delaying chunks can
-  reorder text around tool calls and questions.
+  reorder text around tool calls and questions. PH-12 measured the transcript: nothing to
+  change up to 200 loaded messages; keep the DOM, and bound the window by
+  dropping far rows (PH-20), which waits for a decision.
 
 ### Dropped
 
