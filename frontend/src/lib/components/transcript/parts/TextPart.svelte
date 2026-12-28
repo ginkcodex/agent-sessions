@@ -2,6 +2,7 @@
   import { renderMarkdown } from '../../../markdown';
   import { handleMessageClick } from '../../../messageFileClick';
   import { renderMermaid } from '../../../mermaid';
+  import { patchHtml } from '../../../patchHtml';
   import { theme } from '../../../stores/theme.svelte';
 
   interface Props {
@@ -9,24 +10,32 @@
     onFileLink?: (value: string) => void;
     /** Runs a shell block's command; shell blocks get a Run button when set. */
     onRunCommand?: (command: string) => void;
+    /** A reply that may still grow: only its changed blocks are replaced. */
+    live?: boolean;
   }
 
-  let { text, onFileLink, onRunCommand }: Props = $props();
+  let { text, onFileLink, onRunCommand, live = false }: Props = $props();
 
   let renderedHtml = $derived(renderMarkdown(text, 'transcript', undefined, { runnable: !!onRunCommand }));
   let container = $state<HTMLDivElement>();
 
   $effect(() => {
-    void renderedHtml;
+    const html = renderedHtml;
+    if (live && container) patchHtml(container, html);
     renderMermaid(container, theme.resolved);
   });
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="text-part-container" bind:this={container} onclick={(event) => handleMessageClick(event, onFileLink, onRunCommand)}>
-  {@html renderedHtml}
-</div>
+{#if live}
+  <!-- patchHtml owns this element's content. -->
+  <div class="text-part-container" bind:this={container} onclick={(event) => handleMessageClick(event, onFileLink, onRunCommand)}></div>
+{:else}
+  <div class="text-part-container" bind:this={container} onclick={(event) => handleMessageClick(event, onFileLink, onRunCommand)}>
+    {@html renderedHtml}
+  </div>
+{/if}
 
 <style>
   .text-part-container {

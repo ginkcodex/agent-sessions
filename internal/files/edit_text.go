@@ -64,7 +64,12 @@ type EditInfo struct {
 // since it was read.
 func revisionOf(data []byte) string {
 	sum := sha256.Sum256(data)
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return revisionFromSum(sum[:])
+}
+
+// revisionFromSum is revisionOf for bytes already hashed.
+func revisionFromSum(sum []byte) string {
+	return "sha256:" + hex.EncodeToString(sum)
 }
 
 // textEditInfo describes the text data for editing. data must already be

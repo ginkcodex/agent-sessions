@@ -38,9 +38,11 @@ type NopEmitter struct{}
 // Emit implements Emitter.
 func (NopEmitter) Emit(string, any) {}
 
-// CatalogChanged delivers coalesced catalog updates. An event with GroupsDirty
-// set and no refs is a full refresh: the catalog was rebuilt wholesale and every
-// view must reload.
+// CatalogChanged delivers coalesced catalog updates. GroupsDirty is false when
+// nothing the session tree, its counts or its filters use has changed, so only
+// the listed sessions need reloading. An event with GroupsDirty set and no refs
+// is a full refresh: the catalog was rebuilt wholesale and every view must
+// reload.
 type CatalogChanged struct {
 	Changed     []model.SessionRef `json:"changed"`
 	Removed     []model.SessionRef `json:"removed"`
@@ -61,12 +63,15 @@ type CatalogBus struct {
 
 	emitMu sync.Mutex // held across emit so stop can wait out a flush
 
-	mu      sync.Mutex
-	changed map[string]model.SessionRef
-	removed map[string]model.SessionRef
-	full    bool
-	timer   Stopper
-	stopped bool
+	mu sync.Mutex
+	// treeChanged, when set, reports whether the session tree may differ from
+	// the one at its previous call. It is called under emitMu.
+	treeChanged func() bool
+	changed     map[string]model.SessionRef
+	removed     map[string]model.SessionRef
+	full        bool
+	timer       Stopper
+	stopped     bool
 }
 
 // NewCatalogBus creates a bus that emits over emitter with the default 100ms debounce.
@@ -91,6 +96,18 @@ func NewCatalogBusWith(emitter Emitter, afterFunc func(time.Duration, func()) St
 		changed:   make(map[string]model.SessionRef),
 		removed:   make(map[string]model.SessionRef),
 	}
+}
+
+// SetTreeCheck lets events say that the session tree did not change. check is
+// called once per event, so it can compare with the previous call. Without it
+// every event marks the tree dirty.
+func (b *CatalogBus) SetTreeCheck(check func() bool) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.treeChanged = check
 }
 
 // NoteChanged records changed and removed sessions. A removal supersedes an
@@ -187,10 +204,18 @@ func (b *CatalogBus) flush() {
 	}
 	b.changed = make(map[string]model.SessionRef)
 	b.removed = make(map[string]model.SessionRef)
+	full, check := b.full, b.treeChanged
 	b.full = false
 	b.timer = nil
 	b.mu.Unlock()
 
+	// Called for every event, so the next one compares with this one. A full
+	// refresh and a removal stay dirty whatever it says.
+	if check != nil {
+		if changed := check(); !full && len(ev.Removed) == 0 {
+			ev.GroupsDirty = changed
+		}
+	}
 	b.emitter.Emit(CatalogChangedEvent, ev)
 }
 

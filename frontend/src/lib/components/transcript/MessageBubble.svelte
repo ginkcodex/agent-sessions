@@ -45,6 +45,8 @@
     onOpenFile?: (target: ToolFileTarget) => void;
     /** Runs a shell block of the assistant's text in a terminal tab. */
     onRunCommand?: (command: string) => void;
+    /** A message of the running chat, whose text may still grow. */
+    live?: boolean;
   }
 
   let {
@@ -59,6 +61,7 @@
     onFileLink,
     onOpenFile,
     onRunCommand,
+    live = false,
   }: Props = $props();
 
   // A short time beside the role; the full one, with its zone, on hover.
@@ -270,7 +273,7 @@
         {:else}
           {#each visibleParts as part, idx (idx)}
             {#if part.kind === 'text' && part.text}
-              <TextPart text={part.text} {onFileLink} onRunCommand={isAssistant ? onRunCommand : undefined} />
+              <TextPart text={part.text} {onFileLink} {live} onRunCommand={isAssistant ? onRunCommand : undefined} />
             {:else if part.kind === 'reasoning' && part.text}
               <ReasoningPart text={part.text} {onFileLink} defaultExpanded={searchKind === 'reasoning' || matchedParts.has(part)} />
             {:else if part.kind === 'tool' && part.tool}

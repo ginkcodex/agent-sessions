@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unsafe"
 
 	"github.com/ginkcode/agent-sessions/internal/jsonl"
 	"github.com/ginkcode/agent-sessions/internal/model"
@@ -62,6 +63,82 @@ var ignoredRecordTypes = map[string]bool{
 	"system": true,
 }
 
+// recordFields is what consume reads from one record. Each field is what
+// gjson.Get finds at its path: the first occurrence.
+type recordFields struct {
+	timestamp, cwd, gitBranch, version, kind  gjson.Result
+	isCompactSummary, isMeta, isSidechain     gjson.Result
+	isAPIError, customTitle, aiTitle, summary gjson.Result
+	// Below "message".
+	content, stopReason, id, usage, model gjson.Result
+}
+
+// fieldsOf walks a record once, where a gjson.Get per field would scan it
+// from the start each time. The results point into record.
+func fieldsOf(record string) recordFields {
+	var f recordFields
+	set := func(dst *gjson.Result, v gjson.Result) {
+		if !dst.Exists() {
+			*dst = v
+		}
+	}
+	root := gjson.Parse(record)
+	if !root.IsObject() {
+		return f
+	}
+	root.ForEach(func(key, v gjson.Result) bool {
+		switch key.Str {
+		case "timestamp":
+			set(&f.timestamp, v)
+		case "cwd":
+			set(&f.cwd, v)
+		case "gitBranch":
+			set(&f.gitBranch, v)
+		case "version":
+			set(&f.version, v)
+		case "type":
+			set(&f.kind, v)
+		case "isCompactSummary":
+			set(&f.isCompactSummary, v)
+		case "isMeta":
+			set(&f.isMeta, v)
+		case "isSidechain":
+			set(&f.isSidechain, v)
+		case "isApiErrorMessage":
+			set(&f.isAPIError, v)
+		case "customTitle":
+			set(&f.customTitle, v)
+		case "aiTitle":
+			set(&f.aiTitle, v)
+		case "summary":
+			set(&f.summary, v)
+		case "message":
+			if !v.IsObject() {
+				break
+			}
+			v.ForEach(func(key, v gjson.Result) bool {
+				switch key.Str {
+				case "content":
+					set(&f.content, v)
+				case "stop_reason":
+					set(&f.stopReason, v)
+				case "id":
+					set(&f.id, v)
+				case "usage":
+					set(&f.usage, v)
+				case "model":
+					set(&f.model, v)
+				}
+				return true
+			})
+		}
+		return true
+	})
+	return f
+}
+
+// consume adds one record to the checkpoint. line may be reused afterwards:
+// every string kept from it is cloned.
 func (c *checkpoint) consume(line []byte, d *provider.Diagnostics) {
 	if !gjson.ValidBytes(line) {
 		d.ParseErrors++
@@ -69,7 +146,8 @@ func (c *checkpoint) consume(line []byte, d *provider.Diagnostics) {
 		return
 	}
 
-	stamp := gjson.GetBytes(line, "timestamp").String()
+	f := fieldsOf(unsafe.String(unsafe.SliceData(line), len(line)))
+	stamp := f.timestamp.String()
 	if stamp != "" {
 		if ts, err := time.Parse(time.RFC3339Nano, stamp); err == nil {
 			ts = ts.UTC()
@@ -85,35 +163,35 @@ func (c *checkpoint) consume(line []byte, d *provider.Diagnostics) {
 	}
 
 	if c.Meta.CWD == "" {
-		if cwd := gjson.GetBytes(line, "cwd").String(); cwd != "" {
-			c.Meta.CWD = pathutil.NormalizeDir(cwd)
+		if cwd := f.cwd.String(); cwd != "" {
+			c.Meta.CWD = pathutil.NormalizeDir(strings.Clone(cwd))
 		}
 	}
-	if branch := gjson.GetBytes(line, "gitBranch").String(); branch != "" && branch != "HEAD" {
-		c.Meta.GitBranch = branch
+	if branch := f.gitBranch.String(); branch != "" && branch != "HEAD" {
+		c.Meta.GitBranch = strings.Clone(branch)
 	}
-	if version := gjson.GetBytes(line, "version").String(); version != "" {
-		c.Meta.AgentVersion = version
+	if version := f.version.String(); version != "" {
+		c.Meta.AgentVersion = strings.Clone(version)
 	}
 
-	switch kind := gjson.GetBytes(line, "type").String(); kind {
+	switch kind := f.kind.String(); kind {
 	case "user":
-		if gjson.GetBytes(line, "isCompactSummary").Bool() {
+		if f.isCompactSummary.Bool() {
 			return
 		}
-		if !gjson.GetBytes(line, "isMeta").Bool() {
-			c.userTurn(gjson.GetBytes(line, "message.content"), gjson.GetBytes(line, "isSidechain").Bool())
+		if !f.isMeta.Bool() {
+			c.userTurn(f.content, f.isSidechain.Bool())
 		}
-		if gjson.GetBytes(line, "isMeta").Bool() {
+		if f.isMeta.Bool() {
 			// A subagent's task prompt can arrive as its opening meta record.
 			// It names the subagent when the spawn metadata has no description.
 			if c.Meta.ParentID != "" && !c.FirstUserSeen && c.SubagentTask == "" {
-				text, _ := userContent(gjson.GetBytes(line, "message.content"))
+				text, _ := userContent(f.content)
 				c.SubagentTask = model.TruncateRunes(model.OneLine(text), 300)
 			}
 			return
 		}
-		content := gjson.GetBytes(line, "message.content")
+		content := f.content
 		if bash, ok := manualBashContent(content); ok {
 			c.Meta.Counts.User++
 			if bash.command != "" {
@@ -133,25 +211,25 @@ func (c *checkpoint) consume(line []byte, d *provider.Diagnostics) {
 			}
 		}
 	case "assistant":
-		if gjson.GetBytes(line, "isApiErrorMessage").Bool() {
+		if f.isAPIError.Bool() {
 			// Claude Code gave up on the request: the turn is over.
-			if !gjson.GetBytes(line, "isSidechain").Bool() {
+			if !f.isSidechain.Bool() {
 				c.PendingTools = nil
 				c.Meta.Turn = model.TurnDone
 			}
 			return
 		}
-		if !gjson.GetBytes(line, "isSidechain").Bool() {
-			c.assistantTurn(gjson.GetBytes(line, "message.content"), gjson.GetBytes(line, "message.stop_reason").String())
+		if !f.isSidechain.Bool() {
+			c.assistantTurn(f.content, f.stopReason.String())
 		}
-		id := gjson.GetBytes(line, "message.id").String()
+		id := f.id.String()
 		if id != "" && id != c.LastAssistantID {
 			c.Meta.Tokens = c.Meta.Tokens.Add(c.PendingUsage)
-			c.LastAssistantID = id
+			c.LastAssistantID = strings.Clone(id)
 			c.Meta.Counts.Assistant++
 		}
 		if id != "" {
-			usage := gjson.GetBytes(line, "message.usage")
+			usage := f.usage
 			c.PendingUsage = model.TokenUsage{
 				Input:      usage.Get("input_tokens").Int(),
 				Output:     usage.Get("output_tokens").Int(),
@@ -160,30 +238,30 @@ func (c *checkpoint) consume(line []byte, d *provider.Diagnostics) {
 				CacheWrite: usage.Get("cache_creation_input_tokens").Int(),
 			}
 		}
-		if candidate := gjson.GetBytes(line, "message.model").String(); candidate != "" && candidate != "<synthetic>" {
-			c.Meta.Model = candidate
+		if candidate := f.model.String(); candidate != "" && candidate != "<synthetic>" {
+			c.Meta.Model = strings.Clone(candidate)
 		}
-		gjson.GetBytes(line, "message.content").ForEach(func(_, part gjson.Result) bool {
+		f.content.ForEach(func(_, part gjson.Result) bool {
 			if part.Get("type").String() == "tool_use" {
 				c.Meta.Counts.ToolCalls++
 			}
 			return true
 		})
 	case "custom-title":
-		if title := gjson.GetBytes(line, "customTitle").String(); title != "" {
-			c.CustomTitle = title
+		if title := f.customTitle.String(); title != "" {
+			c.CustomTitle = strings.Clone(title)
 		}
 	case "ai-title":
-		if title := gjson.GetBytes(line, "aiTitle").String(); title != "" {
-			c.AITitle = title
+		if title := f.aiTitle.String(); title != "" {
+			c.AITitle = strings.Clone(title)
 		}
 	case "summary":
-		if title := gjson.GetBytes(line, "summary").String(); title != "" {
-			c.Summary = title
+		if title := f.summary.String(); title != "" {
+			c.Summary = strings.Clone(title)
 		}
 	default:
 		if !ignoredRecordTypes[kind] {
-			d.Unknown(kind)
+			d.Unknown(strings.Clone(kind))
 		}
 	}
 }
@@ -230,7 +308,7 @@ func (c *checkpoint) assistantTurn(content gjson.Result, stopReason string) {
 	content.ForEach(func(_, part gjson.Result) bool {
 		if part.Get("type").String() == "tool_use" {
 			if id := part.Get("id").String(); id != "" && !slices.Contains(c.PendingTools, id) {
-				c.PendingTools = append(c.PendingTools, id)
+				c.PendingTools = append(c.PendingTools, strings.Clone(id))
 			}
 		}
 		return true

@@ -113,6 +113,7 @@ async function renderTextPart(props) {
   textPartModule ??= await loadServerComponent(TEXT_PART_URL, [
     ["'../../../markdown'", lib('../../../markdown.ts')],
     ["'../../../messageFileClick'", lib('../../../messageFileClick.ts')],
+    ["'../../../patchHtml'", lib('../../../patchHtml.ts')],
     ["import { renderMermaid } from '../../../mermaid';", 'const renderMermaid = () => {};'],
     ["import { theme } from '../../../stores/theme.svelte';", fixtureStore('theme')],
   ]);
@@ -128,7 +129,7 @@ test('a text part shows Run only when its owner can run commands', async () => {
 test('Run is wired to assistant text in the transcript and the live chat, where the panel can open a shell', () => {
   const source = (path) => readFileSync(new URL(`../src/lib/components/${path}.svelte`, import.meta.url), 'utf8');
   const bubble = source('transcript/MessageBubble');
-  assert.match(bubble, /<TextPart text=\{part\.text\} \{onFileLink\} onRunCommand=\{isAssistant \? onRunCommand : undefined\} \/>/);
+  assert.match(bubble, /<TextPart text=\{part\.text\} \{onFileLink\} \{live\} onRunCommand=\{isAssistant \? onRunCommand : undefined\} \/>/);
   assert.doesNotMatch(bubble, /<ReasoningPart[^>]*onRunCommand/, 'reasoning keeps Copy only');
 
   const transcript = source('transcript/TranscriptView');
@@ -136,7 +137,7 @@ test('Run is wired to assistant text in the transcript and the live chat, where 
   assert.match(transcript, /runDir \? \(command: string\) => void terminals\.runCommand\(command, runDir\) : undefined/);
   assert.match(transcript, /<MessageBubble\s+message=\{msg\}[\s\S]*?\{onRunCommand\}[\s\S]*?\/>/);
   assert.match(transcript, /onRunCommand=\{launcher\.info\.panel && chat\.dir \? \(command\) => void terminals\.runCommand\(command, chat\.dir\) : undefined\}/);
-  assert.match(source('chat/LiveTail'), /<MessageBubble [^>]*\{onRunCommand\} \/>/);
+  assert.match(source('chat/LiveTail'), /<MessageBubble [^>]*\{onRunCommand\} live \/>/);
 
   const part = source('transcript/parts/TextPart');
   assert.match(part, /\.text-part-container \.copy-code-btn, \.text-part-container \.run-code-btn,/, 'Run looks like Copy');

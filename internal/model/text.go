@@ -3,6 +3,7 @@ package model
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -41,19 +42,53 @@ func TruncateUTF8(s string, n int) string {
 }
 
 // OneLine replaces sequences of whitespace with a single space and trims edges.
+// Each byte of invalid UTF-8 becomes U+FFFD.
 func OneLine(s string) string {
+	return oneLine(s, math.MaxInt)
+}
+
+// OneLineCapped is TruncateUTF8(OneLine(s), n) without normalizing all of s.
+func OneLineCapped(s string, n int) string {
+	if n <= 0 {
+		return ""
+	}
+	return TruncateUTF8(oneLine(s, n), n)
+}
+
+// oneLine is OneLine, stopping once the result is longer than limit bytes.
+func oneLine(s string, limit int) string {
+	s = strings.TrimSpace(s)
 	var b strings.Builder
-	b.Grow(len(s))
+	if limit < len(s) {
+		b.Grow(limit + utf8.UTFMax)
+	} else {
+		b.Grow(len(s))
+	}
 	inSpace := false
-	for _, r := range strings.TrimSpace(s) {
-		if unicode.IsSpace(r) {
-			if !inSpace {
-				b.WriteByte(' ')
-				inSpace = true
-			}
-		} else {
+	for i := 0; i < len(s) && b.Len() <= limit; {
+		// Most text is printable ASCII: copy each run of it at once.
+		end := len(s)
+		if room := limit - b.Len(); room < end-i {
+			end = i + room + 1
+		}
+		j := i
+		for j < end && s[j] > ' ' && s[j] < utf8.RuneSelf {
+			j++
+		}
+		if j > i {
+			b.WriteString(s[i:j])
+			inSpace = false
+			i = j
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		i += size
+		if !unicode.IsSpace(r) {
 			b.WriteRune(r)
 			inSpace = false
+		} else if !inSpace {
+			b.WriteByte(' ')
+			inSpace = true
 		}
 	}
 	return b.String()
@@ -123,7 +158,7 @@ func JSONPlainValues(raw json.RawMessage, max int) string {
 			emit(tokString(tok))
 		}
 	}
-	return TruncateUTF8(OneLine(out.String()), max)
+	return OneLineCapped(out.String(), max)
 }
 
 func tokString(tok any) string {
@@ -183,21 +218,21 @@ func ExtractMessageText(msg *Message, capBytes int) (string, string) {
 			}
 			hasText = true
 			appendSep(&text)
-			text.WriteString(TruncateUTF8(OneLine(part.Text), capBytes))
+			text.WriteString(OneLineCapped(part.Text, capBytes))
 		case PartReasoning:
 			if part.Text == "" {
 				continue
 			}
 			hasReasoning = true
 			appendSep(&reasoning)
-			reasoning.WriteString(TruncateUTF8(OneLine(part.Text), capBytes))
+			reasoning.WriteString(OneLineCapped(part.Text, capBytes))
 		case PartTool:
 			if part.Tool == nil {
 				continue
 			}
 			toolCount++
 			appendSep(&tools)
-			tools.WriteString(TruncateUTF8(OneLine(ToolSummary(part.Tool)), capBytes))
+			tools.WriteString(OneLineCapped(ToolSummary(part.Tool), capBytes))
 		}
 	}
 	if toolCount == 0 && !hasText && !hasReasoning {
