@@ -1,7 +1,7 @@
 # Performance hotspots — tasks
 
 - **Plan:** [performance-hotspots.md](../../plan/performance-hotspots.md)
-- **Progress:** 14/20 done
+- **Progress:** 15/21 done
 
 Planned 2026-12-28 from an audit of v1.8.1. PH-01 to PH-03 change no
 behavior and come first. PH-06, PH-12 and PH-13 measure before anything is
@@ -24,9 +24,10 @@ PH-14, which needs a person.
 | [PH-12](PH-12.md) | ✅ Done | Profile long transcripts, choose an approach | 30 min | — |
 | [PH-13](PH-13.md) | ✅ Done | Profile live replies, fix if needed | 20 min | — |
 | [PH-14](PH-14.md) | ⬜ Not started | Desktop check of PH-01 to PH-05 | 1 h (a person) | PH-01 to PH-05 |
-| [PH-15](PH-15.md) | ⬜ Not started | Index backlog: queue read and count per job | 1 h | PH-08 |
+| [PH-15](PH-15.md) | ✅ Done | Index backlog: queue read and count per job | 1 h | PH-08 |
 | [PH-16](PH-16.md) | ✅ Done | Search: previews keep whole files in memory | 15 min | PH-11 |
 | [PH-17](PH-17.md) | ✅ Done | Claude metadata: read each record's fields once | 30 min | — |
 | [PH-18](PH-18.md) | ⛔ Blocked | First page: store a boundary at each full parse | 2 h | — |
 | [PH-19](PH-19.md) | ⛔ Blocked | First page: serve it from the boundary | 3 h | PH-18 |
 | [PH-20](PH-20.md) | ⛔ Blocked | Bound the loaded transcript window | 3 h | — |
+| [PH-21](PH-21.md) | ⛔ Blocked | Index a backlog faster than one job per tick | 1 h | — |

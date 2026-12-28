@@ -70,6 +70,9 @@ operation, not peak use.
   change up to 200 loaded messages; keep the DOM, and bound the window by
   dropping far rows (PH-20), which waits for a decision. PH-13 keeps a live reply's
   unchanged blocks instead of delaying chunks, so their order is untouched.
+- **Index backlog, PH-15.** The queue read is not what bounds a drain; the one
+  job per 150 ms tick is (PH-21), and changing that trades CPU for time, so it
+  waits for a decision.
 
 ### Dropped
 
