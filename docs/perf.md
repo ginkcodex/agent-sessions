@@ -4086,3 +4086,33 @@ behavior was not checked.
 
 **Choice:** keep the DOM, add no `content-visibility`. To bound the worst
 case, drop rows at the far end of the window (PH-20).
+
+## PH-13 — Drawing a live reply (2026-12-28)
+
+Same browser and machine as PH-12. The reply is Markdown with headings, lists,
+links, Go blocks and tables, streamed into the demo's live chat in chunks of
+16 characters. One run each.
+
+Every chunk as its own task, with layout forced after each (median time per
+chunk):
+
+| Reply length | At the start | Halfway | At the end | All chunks, before → after |
+|---|---|---|---|---|
+| 2,000 | 1.0 → 1.6 ms | 1.8 → 0.9 ms | 3.1 → 1.0 ms | 0.30 → 0.17 s |
+| 8,000 | 1.3 → 0.8 ms | 4.9 → 1.4 ms | 10 → 2.0 ms | 2.9 → 0.84 s |
+| 32,000 | 2.6 → 0.9 ms | 18.8 → 3.5 ms | 34.7 → 6.8 ms | 38.5 → 8.5 s |
+
+Main-thread time for 125 more chunks at a fixed rate:
+
+| Reply length, chunks a second | Before | After |
+|---|---|---|
+| 2,000, 30 | 979 ms | 561 ms |
+| 8,000, 30 | 1,693 ms | 789 ms |
+| 32,000, 30 | 4,189 ms (all of the time) | 1,420 ms |
+| 32,000, 100 | 1,388 ms (all of the time) | 1,140 ms |
+
+Turning the Markdown into HTML was a small part (2 ms at 32,000 characters);
+replacing and laying out the whole reply was the rest. Drawing at most once a
+frame was tried first and changed little (38.5 → 34.4 s; the fixed rates were
+unchanged). Keeping the leading blocks whose HTML did not change is what
+`patchHtml` does now.

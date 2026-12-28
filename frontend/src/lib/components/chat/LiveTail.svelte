@@ -69,7 +69,7 @@
   {#each blocks as block (block.kind === 'message' ? block.message.id : `answer:${block.answer.key}`)}
     {#if block.kind === 'message'}
       <div class="live-message">
-        <MessageBubble message={block.message} {sessionRef} {mode} {onFileLink} {onOpenFile} {onRunCommand} />
+        <MessageBubble message={block.message} {sessionRef} {mode} {onFileLink} {onOpenFile} {onRunCommand} live />
       </div>
     {:else}
       <div class="answer-line" class:answered={block.answer.outcome === 'accept'} data-answer-line={block.answer.questionId}>

@@ -68,7 +68,8 @@ operation, not peak use.
   Dropping rows can break scroll anchors, find and focus; delaying chunks can
   reorder text around tool calls and questions. PH-12 measured the transcript: nothing to
   change up to 200 loaded messages; keep the DOM, and bound the window by
-  dropping far rows (PH-20), which waits for a decision.
+  dropping far rows (PH-20), which waits for a decision. PH-13 keeps a live reply's
+  unchanged blocks instead of delaying chunks, so their order is untouched.
 
 ### Dropped
 
