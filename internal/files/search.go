@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -162,7 +163,8 @@ func Search(ctx context.Context, root string, q SearchQuery) (SearchResult, erro
 	defer func() { _ = dir.Close() }()
 	paths, ok := gitFiles(ctx, root)
 	if !ok {
-		listing, err := walk(ctx, root)
+		// Only the paths are needed, not the status of nested repositories.
+		listing, err := walkPaths(ctx, root, nil)
 		if err != nil {
 			return SearchResult{}, err
 		}
@@ -304,7 +306,9 @@ func searchFile(root *os.Root, rel string, m matcher) (SearchFile, bool) {
 		s, rest, _ := strings.Cut(text, "\n")
 		text = rest
 		s = strings.TrimSuffix(s, "\r")
-		for _, at := range m.line.FindAllStringIndex(s, -1) {
+		var pos matchLine
+		// One more than there is room for tells whether the file is cut.
+		for _, at := range lineMatches(m.line, s, MaxFileMatches-len(out.Matches)+1) {
 			if at[0] == at[1] {
 				continue // an empty match marks nothing
 			}
@@ -312,7 +316,7 @@ func searchFile(root *os.Root, rel string, m matcher) (SearchFile, bool) {
 				out.Truncated = true
 				break
 			}
-			out.Matches = append(out.Matches, newMatch(line, s, at[0], at[1]))
+			out.Matches = append(out.Matches, pos.newMatch(line, s, at[0], at[1]))
 		}
 	}
 	if len(out.Matches) > 0 {
@@ -321,18 +325,45 @@ func searchFile(root *os.Root, rel string, m matcher) (SearchFile, bool) {
 	return out, true
 }
 
-// newMatch builds the match of s[start:end] on the given line.
-func newMatch(line int, s string, start, end int) SearchMatch {
-	m := SearchMatch{Line: line, Start: utf16Len(s[:start])}
+// lineMatches returns re's matches in s, leaving off only matches after the
+// want-th that is not empty.
+func lineMatches(re *regexp.Regexp, s string, want int) [][]int {
+	// A count gives the first matches of an unlimited search. It counts empty
+	// ones too, so any among them means all of them may be needed.
+	at := re.FindAllStringIndex(s, want)
+	if len(at) == want && slices.ContainsFunc(at, func(m []int) bool { return m[0] == m[1] }) {
+		return re.FindAllStringIndex(s, -1)
+	}
+	return at
+}
+
+// matchLine carries what one line's matches share, so that building them does
+// not read the line from its start every time.
+type matchLine struct {
+	indented   bool
+	indent     int // bytes of leading white space
+	at, before int // a byte offset and its UTF-16 column
+}
+
+// newMatch builds the match of s[start:end] on the given line. start must not
+// be less than in the call before.
+func (p *matchLine) newMatch(line int, s string, start, end int) SearchMatch {
+	if !p.indented {
+		p.indent = len(s) - len(strings.TrimLeftFunc(s, unicode.IsSpace))
+		p.indented = true
+	}
+	p.before += utf16Len(s[p.at:start])
+	p.at = start
+	m := SearchMatch{Line: line, Start: p.before}
 	m.End = m.Start + utf16Len(s[start:end])
-	from := len(s) - len(strings.TrimLeftFunc(s, unicode.IsSpace))
-	from = min(from, start)
+	from := min(p.indent, start)
 	to := len(s)
-	if utf8.RuneCountInString(s[from:]) > maxPreviewRunes {
+	// Longer than the window, told without counting the whole rest of the line.
+	if window := firstRunes(s[from:], maxPreviewRunes); len(window) < len(s)-from {
 		// Keep a little of what comes before the match, then fill the
 		// window with what follows.
-		if lead := s[from:start]; utf8.RuneCountInString(lead) > previewLead {
-			from = start - len(lastRunes(lead, previewLead))
+		if lead := lastRunes(s[from:start], previewLead); len(lead) < start-from {
+			from = start - len(lead)
 		}
 		to = from + len(firstRunes(s[from:], maxPreviewRunes))
 		to = max(to, end)

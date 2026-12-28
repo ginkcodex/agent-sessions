@@ -4013,3 +4013,13 @@ Same machine, `BenchmarkIdleWorkerTick`. The worker polls every 150 ms.
 
 Before, the queue was read on every poll and progress counted on every other
 one.
+
+## PH-11 — Search with dense matches (2026-12-28)
+
+Same machine, `BenchmarkSearchDenseLine`: one 2 MB line with a million
+matches, cut at 1,000.
+
+| | Before | After |
+|---|---|---|
+| Time | 608 ms | 4.9 ms |
+| Allocated | 149 MB | 4.4 MB |
