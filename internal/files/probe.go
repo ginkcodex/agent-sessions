@@ -2,6 +2,7 @@ package files
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"io"
 	"os"
@@ -133,9 +134,11 @@ func probePath(ctx context.Context, r *os.Root, p string, budget *int64) DiskObs
 	if err != nil || !sameProbeFile(before, opened) {
 		return unknown
 	}
-	data, err := io.ReadAll(io.LimitReader(f, min(int64(MaxReadBytes), *budget)+1))
-	*budget -= int64(len(data))
-	if err != nil || *budget < 0 || int64(len(data)) != before.Size() {
+	// Hashed as it is read, so a probe does not hold the file in memory.
+	sum := sha256.New()
+	n, err := io.Copy(sum, io.LimitReader(f, min(int64(MaxReadBytes), *budget)+1))
+	*budget -= n
+	if err != nil || *budget < 0 || n != before.Size() {
 		return unknown
 	}
 	after, err := r.Lstat(p)
@@ -143,7 +146,7 @@ func probePath(ctx context.Context, r *os.Root, p string, budget *int64) DiskObs
 	if err != nil || statErr != nil || !sameProbeFile(before, after) || !sameProbeFile(before, final) || !stable() {
 		return unknown
 	}
-	return DiskObservation{Path: p, State: "present", Revision: revisionOf(data)}
+	return DiskObservation{Path: p, State: "present", Revision: revisionFromSum(sum.Sum(nil))}
 }
 
 func sameProbeFile(a, b os.FileInfo) bool {

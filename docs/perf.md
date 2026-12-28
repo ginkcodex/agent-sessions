@@ -4023,3 +4023,12 @@ matches, cut at 1,000.
 |---|---|---|
 | Time | 608 ms | 4.9 ms |
 | Allocated | 149 MB | 4.4 MB |
+
+## PH-10 — Probing open files (2026-12-28)
+
+Same machine, `BenchmarkProbe`: four 1 MiB files.
+
+| | Before | After |
+|---|---|---|
+| Time | 5.5 ms | 2.4 ms |
+| Allocated | 8.9 MB | 140 KB |

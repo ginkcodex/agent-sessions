@@ -1,7 +1,7 @@
 # Performance hotspots — tasks
 
 - **Plan:** [performance-hotspots.md](../../plan/performance-hotspots.md)
-- **Progress:** 9/16 done
+- **Progress:** 10/16 done
 
 Planned 2026-12-28 from an audit of v1.8.1. PH-01 to PH-03 change no
 behavior and come first. PH-06, PH-12 and PH-13 measure before anything is
@@ -19,7 +19,7 @@ PH-14, which needs a person.
 | [PH-07](PH-07.md) | ⬜ Not started | Search index: rebuild only the changed end | 30 min | — |
 | [PH-08](PH-08.md) | ✅ Done | Index worker: cheaper idle polling | 15 min | — |
 | [PH-09](PH-09.md) | ✅ Done | Go to File: one refresh at a time | 20 min | — |
-| [PH-10](PH-10.md) | ⬜ Not started | Open files: stream hashes, active tab first | 15 min | — |
+| [PH-10](PH-10.md) | ✅ Done | Open files: stream hashes, active tab first | 15 min | — |
 | [PH-11](PH-11.md) | ✅ Done | Search: unused Git status, dense matches | 15 min | PH-01 |
 | [PH-12](PH-12.md) | ⬜ Not started | Profile long transcripts, choose an approach | 30 min | — |
 | [PH-13](PH-13.md) | ⬜ Not started | Profile live replies, fix if needed | 20 min | — |
