@@ -76,6 +76,9 @@ export class AppState {
   // the full list itself, so callers skip their own list load and a
   // vanished group costs one fetch instead of two.
   private staleGroupReloaded = false;
+  // Set when the last tree load failed, so the tree in hand may be out of date
+  // even after events that report no tree change.
+  private groupsStale = false;
   // A catalog reload queued by completed discovery has not applied yet.
   discoveryReloading = $state(false);
   private discoveryReloads = 0;
@@ -299,13 +302,15 @@ export class AppState {
 
     // A superseded tree load means another load is in flight; the tree in
     // hand may predate this event, so reload the list unconditionally.
-    const treeCurrent = event.groupsDirty ? await this.loadGroups(true) : true;
+    // A failed load or a shown error is retried on any event.
+    const reloadTree = event.groupsDirty || this.groupsStale || this.error !== null;
+    const treeCurrent = reloadTree ? await this.loadGroups(true) : true;
     if (!treeCurrent) {
       await this.loadSessions(true);
-    } else if (event.groupsDirty && this.staleGroupReloaded) {
+    } else if (reloadTree && this.staleGroupReloaded) {
       // The selected group vanished; loadGroups already fell back to the
       // full list.
-    } else if (this.dropStaleGroup()) {
+    } else if (reloadTree && this.dropStaleGroup()) {
       // Every session in the selected group is gone; fall back to all.
       await this.loadSessions(true);
     } else if (
@@ -369,6 +374,7 @@ export class AppState {
       ]);
       if (!this.groupsRequests.isCurrent(id)) return false;
       this.groups = groups;
+      this.groupsStale = false;
       this.agentCounts = counts;
       this.defaultCollapsed = defaultCollapsedKeys(groups);
       this.startupObservation?.data('groups_counts', groups.length > 0);
@@ -397,6 +403,7 @@ export class AppState {
       return true;
     } catch (err: any) {
       if (!this.groupsRequests.isCurrent(id)) return false;
+      this.groupsStale = true;
       if (!quiet) this.error = err?.message || 'Failed to load groups';
       return true;
     } finally {

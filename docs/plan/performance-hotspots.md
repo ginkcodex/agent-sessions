@@ -41,12 +41,15 @@ operation, not peak use.
 - **Problems (8), PH-03.** Findings are grouped by file once. They are already
   sorted by file, so order, filters, selection and collapsed files stay.
 
-### Not yet
+### Done with a condition
 
 - **Fewer reloads (1), PH-04.** The tree depends on more than which sessions
   exist: title, time, folder, archive state and live badge all show in it or
-  filter it. An event may skip the reload only when the server proves none of
-  these changed. Older servers must keep today's full reload.
+  filter it. An event skips the reload only when the server proves none of
+  these changed. Older servers keep today's full reload.
+
+### Not yet
+
 - **First page (2), PH-06.** Reading only the end of a file is not safe as is.
   A page reports its real offset and the total, a tool result joins a call
   that may be far above it, and a Claude file can hold several branches. A

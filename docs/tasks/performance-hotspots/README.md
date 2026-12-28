@@ -1,7 +1,7 @@
 # Performance hotspots — tasks
 
 - **Plan:** [performance-hotspots.md](../../plan/performance-hotspots.md)
-- **Progress:** 4/14 done
+- **Progress:** 5/14 done
 
 Planned 2026-12-28 from an audit of v1.8.1. PH-01 to PH-03 change no
 behavior and come first. PH-06, PH-12 and PH-13 measure before anything is
@@ -13,7 +13,7 @@ PH-14, which needs a person.
 | [PH-01](PH-01.md) | ✅ Done | Search: hash and copy only files that match, open the root once | 10 min | — |
 | [PH-02](PH-02.md) | ✅ Done | Catalog: reuse the sorted list, check folders without a copy | 10 min | — |
 | [PH-03](PH-03.md) | ✅ Done | Problems panel: group findings once | 10 min | — |
-| [PH-04](PH-04.md) | ⬜ Not started | Catalog events: skip reloads that change nothing | 20 min | PH-02 |
+| [PH-04](PH-04.md) | ✅ Done | Catalog events: skip reloads that change nothing | 20 min | PH-02 |
 | [PH-05](PH-05.md) | ✅ Done | Selected group: build one tree, not three | 10 min | PH-02 |
 | [PH-06](PH-06.md) | ⬜ Not started | Spike: first page without a full parse | 20 min | — |
 | [PH-07](PH-07.md) | ⬜ Not started | Search index: rebuild only the changed end | 30 min | — |
@@ -23,4 +23,4 @@ PH-14, which needs a person.
 | [PH-11](PH-11.md) | ⬜ Not started | Search: unused Git status, dense matches | 15 min | PH-01 |
 | [PH-12](PH-12.md) | ⬜ Not started | Profile long transcripts, choose an approach | 30 min | — |
 | [PH-13](PH-13.md) | ⬜ Not started | Profile live replies, fix if needed | 20 min | — |
-| [PH-14](PH-14.md) | ⬜ Not started | Desktop check of PH-01 to PH-03 | 1 h (a person) | PH-01, PH-02, PH-03 |
+| [PH-14](PH-14.md) | ⬜ Not started | Desktop check of PH-01 to PH-05 | 1 h (a person) | PH-01 to PH-05 |

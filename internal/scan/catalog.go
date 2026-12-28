@@ -20,6 +20,8 @@ type Catalog struct {
 	// itself is never modified. It is stored with mu held for reading and
 	// cleared with mu held for writing, so it always matches byKey.
 	sorted atomic.Pointer[[]model.SessionMeta]
+	// treeRevision is described at TreeRevision.
+	treeRevision atomic.Uint64
 }
 
 func NewCatalog() *Catalog {
@@ -30,7 +32,11 @@ func NewCatalog() *Catalog {
 func (c *Catalog) Apply(result provider.ScanResult) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	before := c.beforeUpdate(result)
 	c.apply(result)
+	if c.treeDiffers(before) {
+		c.treeRevision.Add(1)
+	}
 }
 
 // Remove deletes the given sessions without affecting other catalog entries.
@@ -39,7 +45,10 @@ func (c *Catalog) Remove(refs []model.SessionRef) {
 	defer c.mu.Unlock()
 	c.sorted.Store(nil)
 	for _, ref := range refs {
-		delete(c.byKey, ref.Key())
+		if _, ok := c.byKey[ref.Key()]; ok {
+			delete(c.byKey, ref.Key())
+			c.treeRevision.Add(1)
+		}
 	}
 }
 
@@ -48,6 +57,7 @@ func (c *Catalog) Reset(metas []model.SessionMeta) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.sorted.Store(nil)
+	c.treeRevision.Add(1)
 	c.byKey = make(map[string]model.SessionMeta, len(metas))
 	for _, m := range metas {
 		c.byKey[m.Ref.Key()] = m
@@ -92,7 +102,15 @@ func (c *Catalog) applyLive(id model.AgentID, result provider.ScanResult, live m
 			}
 		}
 	}
+	before := c.beforeUpdate(result)
 	c.apply(result)
+	// Compared last, so a badge the scan cleared and the overlay restores does
+	// not count.
+	defer func() {
+		if c.treeDiffers(before) {
+			c.treeRevision.Add(1)
+		}
+	}()
 	if !hasLive {
 		return nil
 	}
@@ -117,6 +135,9 @@ func (c *Catalog) applyLive(id model.AgentID, result provider.ScanResult, live m
 			m.LiveStatus = info.Status
 		}
 		c.byKey[key] = m
+		if !scanned[key] && m.Live != wasLive {
+			before.changed = true
+		}
 		if !scanned[key] && (m.Live != wasLive || m.LiveStatus != wasStatus) {
 			badged = append(badged, m.Ref)
 		}
@@ -186,13 +207,16 @@ func (c *Catalog) Children(ref model.SessionRef) []model.SessionMeta {
 }
 
 func sortSessions(sessions []model.SessionMeta) {
-	slices.SortFunc(sessions, func(a, b model.SessionMeta) int {
-		if a.UpdatedAt.After(b.UpdatedAt) {
-			return -1
-		}
-		if a.UpdatedAt.Before(b.UpdatedAt) {
-			return 1
-		}
-		return strings.Compare(a.Ref.Key(), b.Ref.Key())
-	})
+	slices.SortFunc(sessions, compareSessions)
+}
+
+// compareSessions orders sessions newest first.
+func compareSessions(a, b model.SessionMeta) int {
+	if a.UpdatedAt.After(b.UpdatedAt) {
+		return -1
+	}
+	if a.UpdatedAt.Before(b.UpdatedAt) {
+		return 1
+	}
+	return strings.Compare(a.Ref.Key(), b.Ref.Key())
 }

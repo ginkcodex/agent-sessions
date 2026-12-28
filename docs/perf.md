@@ -3987,3 +3987,17 @@ v1.8.1 ([performance-hotspots](plan/performance-hotspots.md)).
 | Grouping 10,000 problems in 1,000 files (Node) | 53 ms | 0.2 ms |
 
 Not measured: the desktop app, SSH, Windows (PH-14).
+
+## PH-04 and PH-05 — Tree reloads and group lookup (2026-12-28)
+
+Same machine, 10,000 synthetic sessions
+([performance-hotspots](plan/performance-hotspots.md)).
+
+| What | Before | After |
+|---|---|---|
+| Server work for a catalog event that leaves the tree alone | 24 ms, 40 MB, 3.1 MB sent | 0.86 ms |
+| List an agent group | 36 ms, 64 MB | 20 ms, 39 MB |
+| List one session's group | 16 ms, 34 MB | 12 ms, 23 MB |
+
+The first row's "after" includes applying the one-session update. Not measured
+in the desktop app.

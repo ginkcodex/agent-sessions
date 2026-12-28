@@ -275,6 +275,9 @@ func (e *Engine) Start(ctx context.Context) error {
 		e.emitter = NopEmitter{}
 	}
 	e.events = NewCatalogBus(e.emitter)
+	if e.svc != nil && e.svc.Catalog() != nil {
+		e.events.SetTreeCheck(e.svc.treeCheck())
+	}
 
 	runCtx, cancel := context.WithCancel(e.beginDiscovery(ctx))
 	e.runCtx = runCtx

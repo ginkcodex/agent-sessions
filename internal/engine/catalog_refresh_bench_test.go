@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -96,4 +97,43 @@ func BenchmarkListGroupSessions(b *testing.B) {
 			}
 		})
 	}
+}
+
+// BenchmarkTreeReload compares what a client's tree reload costs the server with
+// the check that lets it be skipped, after one session gained messages.
+func BenchmarkTreeReload(b *testing.B) {
+	catalog, _ := benchCatalog(10000)
+	svc := NewService(catalog, nil)
+	svc.SetDataDir(b.TempDir())
+	newest := catalog.All()[0]
+	b.Run("reload", func(b *testing.B) {
+		b.ReportAllocs()
+		size := 0
+		for b.Loop() {
+			nodes, err := svc.ListGroups(GroupModeDirAgent, FilterOpts{})
+			if err != nil {
+				b.Fatal(err)
+			}
+			counts, err := svc.AgentCounts(FilterOpts{})
+			if err != nil {
+				b.Fatal(err)
+			}
+			data, err := json.Marshal([]any{nodes, counts})
+			if err != nil {
+				b.Fatal(err)
+			}
+			size = len(data)
+		}
+		b.ReportMetric(float64(size), "wire-B")
+	})
+	b.Run("apply-and-check", func(b *testing.B) {
+		b.ReportAllocs()
+		check := svc.treeCheck()
+		for b.Loop() {
+			newest.UpdatedAt = newest.UpdatedAt.Add(time.Second)
+			newest.Counts.Assistant++
+			catalog.Apply(provider.ScanResult{Changed: []model.SessionMeta{newest}})
+			check()
+		}
+	})
 }
