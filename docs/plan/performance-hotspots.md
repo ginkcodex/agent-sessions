@@ -53,7 +53,9 @@ operation, not peak use.
 - **First page (2), PH-06.** Reading only the end of a file is not safe as is.
   A page reports its real offset and the total, a tool result joins a call
   that may be far above it, and a Claude file can hold several branches. A
-  spike must show a way to keep these before any code is planned.
+  spike must show a way to keep these before any code is planned. The spike
+  ([result](performance-hotspots-first-page.md)) found one, from a stored
+  boundary; building it waits for a decision.
 - **Search index (3), PH-07.** A parser's `FirstChanged` is relative to its own
   previous snapshot, which may not be the one the index stored. Skipping the
   unchanged part is right only when both are proven the same; otherwise the

@@ -85,7 +85,7 @@ Tasks are at most 4 h each. Status: ✅ Done · 🟡 Partial · ⛔ Blocked ·
 | Performance M3 | [performance-m3](../plan/performance-m3.md) | [performance-m3/](performance-m3/README.md) | 10/10 ✅ |
 | Startup responsiveness | [performance-startup](../plan/performance-startup.md) | [performance-startup/](performance-startup/README.md) | 10/10 ✅ |
 | Transcript page cap | [transcript-page-cap](../plan/transcript-page-cap.md) | [transcript-page-cap/](transcript-page-cap/README.md) | 5/6 ✅ · 1 ⬜ |
-| Performance hotspots | [performance-hotspots](../plan/performance-hotspots.md) | [performance-hotspots/](performance-hotspots/README.md) | 10/16 ✅ · 1 🟡 · 5 ⬜ |
+| Performance hotspots | [performance-hotspots](../plan/performance-hotspots.md) | [performance-hotspots/](performance-hotspots/README.md) | 11/19 ✅ · 1 🟡 · 2 ⛔ · 5 ⬜ |
 | Consent-based managed tools | [tool-installation](../plan/tool-installation.md) | [tool-installation/](tool-installation/README.md) | 5/6 ✅ · 1 ⬜ |
 | Native-tone dark surfaces | [dark-tone](../plan/dark-tone.md) | [dark-tone/](dark-tone/README.md) | 6/6 ✅ |
 | Centered dialog close buttons | [dialog-close](../plan/dialog-close.md) | [dialog-close/](dialog-close/README.md) | 2/2 ✅ |
